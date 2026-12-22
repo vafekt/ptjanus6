@@ -1,0 +1,136 @@
+# ptjanus6 464XLAT impact lab (RFC 6877 IPv4aaS on plain Linux - two tayga instances, no Jool/clatd).
+#
+# A REAL 464XLAT chain built from TWO userspace tayga translators (no kernel module, no
+# clatd, no Jool), matching the self-contained container approach of the dslite/nat64 labs:
+#
+#   * plat node : tayga SIIT ('nat64' TUN) + iptables MASQUERADE = the provider NAT64 (PLAT).
+#                 Pref64 64:ff9b::/96 ; dynamic-pool 192.168.0.0/16 ; CGN uplink 100.64.0.0/24.
+#                 The MASQUERADE/nf_conntrack table is the shared NAT44 state plat-exhaust fills.
+#   * clat node : a SECOND tayga in stateless SIIT ('xlat' TUN) = the customer CLAT. It maps the
+#                 IPv4-only host's 192.0.0.1 to the delegated-prefix source 2001:db8:c1a7::1 and
+#                 embeds IPv4 destinations in Pref64, forwarding the IPv6 toward the PLAT.
+#
+#   host4 (IPv4-only) ──(192.0.0.0/29)── clat ─┐
+#   attacker (ptjanus6) ───────────────────────┼─ switch(br0) ── plat:eth1   plat:eth2 ──(100.64.0.0/24)── server4 (IPv4)
+#   plat:eth1 ──────────────────────────────────┘    (access segment 2001:db8:64::/64)
+#
+#   Access segment (IPv6)   : 2001:db8:64::/64    plat=::1  clat=::c1  attacker=::666
+#   NAT64 Pref64            : 64:ff9b::/96        (RFC 6052 WKP; embeds the IPv4 dst)
+#   Delegated/CLAT prefix   : 2001:db8:c1a7::/64  CLAT translation src = 2001:db8:c1a7::1
+#   Customer IPv4 link      : 192.0.0.0/29 (RFC 7335)  host4=.1  clat=.2 (gw)  tayga-tun=.3
+#   PLAT v4 uplink (CGN)    : 100.64.0.0/24       plat=.254 (MASQUERADE)  server4=.1
+#   PLAT tayga TUN (SIIT)   : ipv4-addr 192.168.255.1 ; dynamic-pool 192.168.0.0/16
+#
+# Uplink is 100.64.0.0/10 (RFC 6598 CGN shared space), NOT TEST-NET: tayga enforces RFC 6052
+# Sec 3.1 (Pref64 MUST NOT embed a non-global IPv4) and refuses RFC1918/TEST-NET, but accepts
+# CGN space - exactly the provider-side range a real NAT64/PLAT sits on (same as the nat64 lab).
+#
+# The attacker simulates the CLAT's output: it sprays already-translated IPv6 flows sourced in
+# the delegated prefix straight at the PLAT (plat-exhaust / clat-source), and answers DAD on the
+# shared segment (clat-dad). The host4->server4 path proves the end-to-end IPv4aaS chain at baseline.
+#
+# Both tayga TUNs + routes are built statically at deploy time; the two tayga DAEMONS are
+# (re)started by impact.sh (mirroring how the nat64/nd labs start tayga/radvd).
+#
+# Deploy:  sudo clab deploy  -t xlat464.clab.yml
+# Destroy: sudo clab destroy -t xlat464.clab.yml --cleanup
+name: ptjanus6-xlat464
+
+topology:
+  defaults:
+    kind: linux
+  kinds:
+    linux:
+      image: ptjanus6-lab:latest
+  nodes:
+    switch:
+      exec:
+        - ip link add br0 type bridge
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+
+    # ---- plat: provider NAT64 (tayga SIIT 'nat64' TUN + CGN NAT44 MASQUERADE) ----------
+    plat:
+      binds:
+        - plat.conf:/etc/tayga-plat.conf:ro
+      exec:
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip -6 addr add 2001:db8:64::1/64 dev eth1
+        - ip addr add 100.64.0.254/24 dev eth2
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+        - sysctl -w net.ipv4.ip_forward=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - sysctl -w net.ipv4.conf.default.rp_filter=0
+        # tayga PLAT TUN + SIIT routes (daemon started by impact.sh).
+        - mkdir -p /var/spool/tayga-plat
+        - tayga --mktun -c /etc/tayga-plat.conf
+        - ip link set nat64 up
+        - ip addr add 192.168.255.1 dev nat64              # tayga's own ipv4-addr
+        - ip route add 192.168.0.0/16 dev nat64            # dynamic-pool return path -> tayga
+        - ip -6 route add 64:ff9b::/96 dev nat64           # Pref64 IPv6 -> tayga
+        # Return path to the subscriber's delegated prefix goes back toward the CLAT.
+        - ip -6 route add 2001:db8:c1a7::/64 via 2001:db8:64::c1 dev eth1
+        # CGN NAT44: masquerade translated pool traffic out the v4 uplink (the measurable pool).
+        - iptables -t nat -A POSTROUTING -o eth2 -j MASQUERADE
+
+    # ---- clat: customer CLAT (second tayga, stateless SIIT 'xlat' TUN) ------------------
+    clat:
+      binds:
+        - clat.conf:/etc/tayga-clat.conf:ro
+      exec:
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip -6 addr add 2001:db8:64::c1/64 dev eth1       # access-segment (toward PLAT)
+        - ip addr add 192.0.0.2/29 dev eth2                # customer-side gateway for host4
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+        - sysctl -w net.ipv4.ip_forward=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - sysctl -w net.ipv4.conf.default.rp_filter=0
+        # tayga CLAT TUN + stateless SIIT routes (daemon started by impact.sh).
+        - mkdir -p /var/spool/tayga-clat
+        - tayga --mktun -c /etc/tayga-clat.conf
+        - ip link set xlat up
+        - ip addr add 192.0.0.3 dev xlat                   # tayga's own ipv4-addr (/32 host route)
+        - ip route add 100.64.0.0/24 dev xlat              # outbound IPv4 (host4->server) -> CLAT TUN
+        - ip -6 route add 64:ff9b::/96 via 2001:db8:64::1 dev eth1   # translated dst -> PLAT
+        - ip -6 route add 2001:db8:c1a7::/64 dev xlat      # return IPv6 (delegated prefix) -> CLAT TUN
+
+    # ---- host4: IPv4-only customer host behind the CLAT --------------------------------
+    host4:
+      exec:
+        - ip link set eth1 up
+        - ip addr add 192.0.0.1/29 dev eth1
+        # Reach the IPv4 "internet" (server4) only through the CLAT (a SPECIFIC route; a
+        # `default` here would collide with clab's management-net default added before exec).
+        - ip route add 100.64.0.0/24 via 192.0.0.2 dev eth1
+
+    # ---- server4: plain IPv4-only host on the PLAT's v4 uplink --------------------------
+    server4:
+      exec:
+        - ip link set eth1 up
+        - ip addr add 100.64.0.1/24 dev eth1
+        # Silently DROP inbound TCP so each plat-exhaust SYN leaves a HALF-OPEN (SYN_SENT)
+        # binding on the PLAT (the realistic RFC 6888 state-exhaustion vector) instead of
+        # being RST'd. ICMP/UDP stay reachable (baseline + source-outside still observable).
+        - iptables -A INPUT -p tcp -j DROP
+
+    # ---- attacker: ptjanus6 on the IPv6 access segment (simulates the CLAT's output) ---
+    attacker:
+      binds:
+        - ../..:/opt/ptjanus6:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:64::666/64 dev eth1
+
+  links:
+    - endpoints: ["switch:eth1", "plat:eth1"]
+    - endpoints: ["switch:eth2", "clat:eth1"]
+    - endpoints: ["switch:eth3", "attacker:eth1"]
+    - endpoints: ["plat:eth2", "server4:eth1"]
+    - endpoints: ["clat:eth2", "host4:eth1"]

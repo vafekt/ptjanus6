@@ -1,0 +1,138 @@
+# ptjanus6 MAP-E / MAP-T impact lab (RFC 7597/7599, lw4o6) on plain Linux - no MAP BR kernel
+# module needed. A full MAP Border Relay / CE is hard to stage without vendor/kernel MAP code,
+# so each softwire datapath is approximated faithfully with stock Linux parts and the report
+# is explicit about where the approximation sits:
+#
+#   * a MAP-E softwire is IPv4-in-IPv6 (outer IPv6 Next Header 4) - exactly what a kernel
+#     ip6tnl (mode ipip6) decapsulates, and what the IPv6 reassembly engine buffers when the
+#     first fragment (nh=4) of such a datagram never completes.
+#   * the CE's bounded PSID port set is approximated by a restricted-range NAPT44 on the CE
+#     node (iptables MASQUERADE --to-ports, a contiguous range sized to the PSID set).
+#   * the BR's source<->PSID binding check is approximated by decapsulating on the BR node and
+#     matching the inner transport source port's PSID bits with an iptables u32 rule.
+#
+# One shared L2 ACCESS segment via the self-contained 'switch' node (internal bridge, no host
+# bridge) carries the softwire between br, ce and the attacker. Each softwire head (br, ce) has
+# its own IPv4 uplink to a shared 'internet' node where decapsulated/translated traffic emerges.
+#
+#   br (MAP BR: reassembly point + binding check) ─┐          ┌─ br:eth2 ── internet:eth1 (203.0.113.1)
+#   ce (MAP CE: restricted-range NAPT44) ──────────┼─ switch ─┤
+#   attacker (ptjanus6) ───────────────────────────┘          └─ ce:eth2 ── internet:eth2 (198.18.0.1)
+#
+#   Access segment (IPv6)      : 2001:db8:a::/64   br=::1  ce=::2  attacker=::666
+#   Forged CE MAP source (v6)  : 2001:db8:ce00::1    (outer IPv6 source the attacker forges;
+#                                                     both softwire heads key their ip6tnl on it)
+#   CE shared public IPv4      : 198.51.100.5        (inner IPv4 source = the MAP rule's IPv4)
+#   BR v4 uplink  / server     : 203.0.113.0/24      br=.254  internet(server)=.1
+#   CE v4 uplink  / resolver   : 198.18.0.0/24       ce=.254  internet(resolver)=.1
+#
+#   Emulated MAP BMR (Basic Mapping Rule), RFC 7597 App. B worked example (A=6, k=8):
+#     rule IPv6 prefix : 2001:db8:ce00::/40      rule IPv4 prefix : 198.51.100.0/24
+#     PSID offset a=6 , PSID length k=8  =>  sharing ratio 256 , M=16-6-8=2 (4 ports/range),
+#     usable port set per CE = (2^a - 1) * 2^M = 63 * 4 = 252 ports.  Demo CE's PSID = 5.
+#
+# Deploy:  sudo clab deploy -t mape.clab.yml
+# Destroy: sudo clab destroy -t mape.clab.yml --cleanup
+name: ptjanus6-mape
+
+topology:
+  defaults:
+    kind: linux
+  kinds:
+    linux:
+      image: ptjanus6-lab:latest
+  nodes:
+    switch:
+      exec:
+        - ip link add br0 type bridge
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set eth4 master br0
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+        - ip link set eth4 up
+
+    # ---- br: MAP Border Relay stand-in (IPv6 reassembly point + source<->PSID binding) -------
+    # Floods of incomplete first fragments (mape-br-frag) are destined to this node's own
+    # address, so they enter ITS IPv6 reassembly path (RFC 7597 8.3.2: the BR must reassemble
+    # before it can read the port that selects a CE). The ip6tnl decapsulates in-rule MAP-E
+    # packets for the port-inject binding-check demo; the inner IPv4 is then forwarded to the
+    # 'internet' server past the v4 uplink.
+    br:
+      binds:
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip -6 addr add 2001:db8:a::1/64 dev eth1
+        - ip addr add 203.0.113.254/24 dev eth2
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+        - sysctl -w net.ipv4.ip_forward=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - sysctl -w net.ipv4.conf.default.rp_filter=0
+        # Softwire decap toward the forged CE source (used only by the port-inject demo).
+        - ip -6 tunnel add br0 mode ipip6 remote 2001:db8:ce00::1 local 2001:db8:a::1 dev eth1 encaplimit none
+        - ip link set br0 up
+        - sysctl -w net.ipv4.conf.br0.rp_filter=0
+
+    # ---- ce: MAP Customer Edge stand-in (restricted-range NAPT44 ~ the PSID port set) --------
+    # Decapsulates the attacker's MAP-E flows and NAPT44s the inner IPv4 out its v4 uplink, but
+    # only through a contiguous 252-port MASQUERADE range (30000-30251) sized to the emulated
+    # PSID port set. Each distinct in-rule flow claims one binding; once the range is full a
+    # fresh customer flow gets none. (Approximation: a real CE NAPTs *before* encapsulation and
+    # the restricted range is literally the PSID set; here decap+restricted MASQUERADE stand in.)
+    ce:
+      binds:
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip -6 addr add 2001:db8:a::2/64 dev eth1
+        - ip addr add 198.18.0.254/24 dev eth2
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+        - sysctl -w net.ipv4.ip_forward=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - sysctl -w net.ipv4.conf.default.rp_filter=0
+        - ip -6 tunnel add ce0 mode ipip6 remote 2001:db8:ce00::1 local 2001:db8:a::2 dev eth1 encaplimit none
+        - ip link set ce0 up
+        - sysctl -w net.ipv4.conf.ce0.rp_filter=0
+        # The PSID port set, emulated: NAPT44 restricted to a 252-port contiguous range.
+        - iptables -t nat -A POSTROUTING -o eth2 -p udp -j MASQUERADE --to-ports 30000-30251
+
+    # ---- internet: shared IPv4 endpoint where decapsulated/translated traffic emerges --------
+    internet:
+      exec:
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip addr add 203.0.113.1/24 dev eth1
+        - ip addr add 198.18.0.1/24 dev eth2
+
+    # ---- provisioner: LEGIT MAP-E DHCPv6 server (serves RFC 7598 S46 container = real BR) --
+    # The baseline provisioning source. Runs labs/mape/legit_prov.py (scripted scapy responder
+    # - see that file for why kea's S46-container path is not used). Preference 100, so a rogue
+    # server's Preference 255 is what beats it.
+    provisioner:
+      binds:
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:a::53/64 dev eth1
+
+    # ---- attacker: ptjanus6 on the IPv6 access segment -------------------------------------
+    attacker:
+      binds:
+        - ../..:/opt/ptjanus6:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:a::666/64 dev eth1
+
+  links:
+    - endpoints: ["switch:eth1", "br:eth1"]
+    - endpoints: ["switch:eth2", "ce:eth1"]
+    - endpoints: ["switch:eth3", "attacker:eth1"]
+    - endpoints: ["br:eth2", "internet:eth1"]
+    - endpoints: ["ce:eth2", "internet:eth2"]
+    - endpoints: ["switch:eth4", "provisioner:eth1"]

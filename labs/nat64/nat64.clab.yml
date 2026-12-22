@@ -1,0 +1,108 @@
+# ptjanus6 NAT64 impact lab (classic stateful NAT64 on plain Linux - no Jool, no kernel module).
+#
+# The translator is built from tayga (userspace SIIT over a TUN device) + iptables MASQUERADE
+# on the IPv4 side = the classic stateful NAT64. tayga maps each distinct IPv6 source to an
+# IPv4 from its dynamic-pool; the MASQUERADE/nf_conntrack table on the v4 uplink is the
+# measurable "shared NAT44 state / pool" that nat64-pool-exhaust fills. No kernel module is
+# needed (Jool would need a host module - avoided), matching the self-contained container
+# approach that made the dslite lab work. clab linux nodes already run with full caps and a
+# /dev/net/tun node, so tayga can create and open its TUN with no extra config.
+#
+#   client6 (IPv6-only victim) ─┐
+#   attacker (ptjanus6) ────────┼─ switch(br0) ── nat64:eth1   nat64:eth2 ── server4 (IPv4)
+#   nat64:eth1 ─────────────────┘   (tayga SIIT + CGN NAT44 / MASQUERADE)
+#
+#   Access segment (IPv6) : 2001:db8:64::/64   nat64=::1  client6=::2  attacker=::666
+#   NAT64 prefix (Pref64) : 64:ff9b::/96       (the RFC 6052 Well-Known Prefix; embeds the IPv4 dst)
+#   tayga TUN (SIIT)      : ipv4-addr 192.168.255.1 ; dynamic-pool 192.168.0.0/16
+#   v4 uplink            : 100.64.0.0/24     nat64=.254 (MASQUERADE/CGN public)  server4=.1
+#
+# Uplink = 100.64.0.0/10 (RFC 6598 CGN shared space), NOT the usual 203.0.113.0/24. tayga
+# enforces RFC 6052 Sec 3.1: the Well-Known Prefix 64:ff9b::/96 MUST NOT represent a non-global
+# IPv4, so it refuses to translate 64:ff9b:: to TEST-NET/RFC1918 (verified: 203.0.113.1 -> tayga
+# "no route"). CGN shared space is non-globally-routable (so the lab stays isolated) yet tayga
+# accepts it - and it is exactly the provider-side range a real NAT64/CGN sits on.
+#
+# tayga's TUN device + routes + MASQUERADE are built statically here (deploy time); the tayga
+# DAEMON itself is (re)started by impact.sh, mirroring how the nd/dhcpv6 labs start radvd/kea.
+#
+# Deploy:  sudo clab deploy  -t nat64.clab.yml
+# Destroy: sudo clab destroy -t nat64.clab.yml --cleanup
+name: ptjanus6-nat64
+
+topology:
+  defaults:
+    kind: linux
+  kinds:
+    linux:
+      image: ptjanus6-lab:latest
+  nodes:
+    switch:
+      exec:
+        - ip link add br0 type bridge
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+
+    # ---- nat64: tayga SIIT translator + CGN NAT44 (MASQUERADE) -----------------------
+    nat64:
+      binds:
+        - tayga.conf:/etc/tayga.conf:ro
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip -6 addr add 2001:db8:64::1/64 dev eth1
+        - ip addr add 100.64.0.254/24 dev eth2
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+        - sysctl -w net.ipv4.ip_forward=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - sysctl -w net.ipv4.conf.default.rp_filter=0
+        # Create tayga's persistent TUN + the SIIT routes; the daemon is started by impact.sh.
+        - mkdir -p /var/spool/tayga
+        - tayga --mktun -c /etc/tayga.conf
+        - ip link set nat64 up
+        - ip addr add 192.168.255.1 dev nat64              # tayga's own ipv4-addr
+        - ip route add 192.168.0.0/16 dev nat64            # dynamic-pool return path -> tayga
+        - ip -6 route add 64:ff9b::/96 dev nat64           # Pref64 IPv6->tayga
+        # CGN NAT44: masquerade translated pool traffic out the v4 uplink (the measurable pool).
+        - iptables -t nat -A POSTROUTING -o eth2 -j MASQUERADE
+
+    # ---- client6: IPv6-only victim, reaches IPv4 world only through the NAT64 -----------
+    client6:
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:64::2/64 dev eth1
+        # Reach the IPv4 world only via the NAT64 (a SPECIFIC route for Pref64; a `default`
+        # here would collide with clab's management-net default, which is added before exec).
+        - ip -6 route add 64:ff9b::/96 via 2001:db8:64::1 dev eth1
+
+    # ---- server4: plain IPv4-only host on the translator's v4 uplink -------------------
+    server4:
+      exec:
+        - ip link set eth1 up
+        - ip addr add 100.64.0.1/24 dev eth1
+        # Silently DROP inbound TCP: the NAT64 pool-exhaust flood then leaves a HALF-OPEN
+        # (SYN_SENT) binding per flow on the translator - the realistic RFC 6888 state-
+        # exhaustion vector - instead of each SYN being RST'd (a RST tears the binding down
+        # at once, so state would never accumulate). ICMP/UDP stay reachable (baseline + the
+        # hairpin contrast still work).
+        - iptables -A INPUT -p tcp -j DROP
+
+    # ---- attacker: ptjanus6 on the IPv6 access segment --------------------------------
+    attacker:
+      binds:
+        - ../..:/opt/ptjanus6:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:64::666/64 dev eth1
+
+  links:
+    - endpoints: ["switch:eth1", "nat64:eth1"]
+    - endpoints: ["switch:eth2", "client6:eth1"]
+    - endpoints: ["switch:eth3", "attacker:eth1"]
+    - endpoints: ["nat64:eth2", "server4:eth1"]

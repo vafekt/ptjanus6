@@ -1,0 +1,60 @@
+# ptjanus6 DHCPv6 impact lab.
+#
+# One shared L2 segment, built by the 'switch' node (internal bridge, no host bridge),
+# exactly like nd/nd.clab.yml:
+#
+#   server (kea-dhcp6) ─┐
+#   victim (dhclient -6)┼─ switch(br0)
+#   attacker (ptjanus6)─┘
+#
+# server serves an IPv6 pool on 2001:db8:bbbb::/64 with a LEGIT DNS 2001:db8:bbbb::53,
+# so an attack's rogue DNS (2001:db8:bbbb::66) is a visible delta on the victim.
+#
+# Deploy:  sudo clab deploy -t dhcpv6.clab.yml
+# Destroy: sudo clab destroy -t dhcpv6.clab.yml --cleanup
+name: ptjanus6-dhcpv6
+
+topology:
+  defaults:
+    kind: linux
+  kinds:
+    linux:
+      image: ptjanus6-lab:latest
+  nodes:
+    switch:
+      exec:
+        - ip link add br0 type bridge
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+
+    server:
+      binds:
+        - kea-dhcp6.conf:/etc/kea/kea-dhcp6.conf:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:bbbb::1/64 dev eth1
+        # kea is started by impact.sh (after the link-local has finished DAD).
+
+    victim:
+      exec:
+        - ip link set eth1 up
+        # No RA here; dhclient -6 drives DHCPv6 itself. Keep kernel autoconf off so the
+        # only global config the victim gets is what DHCPv6 hands it.
+        - sysctl -w net.ipv6.conf.eth1.accept_ra=0
+        - sysctl -w net.ipv6.conf.eth1.autoconf=0
+
+    attacker:
+      binds:
+        - ../..:/opt/ptjanus6:ro
+      exec:
+        - ip link set eth1 up
+
+  links:
+    - endpoints: ["switch:eth1", "server:eth1"]
+    - endpoints: ["switch:eth2", "victim:eth1"]
+    - endpoints: ["switch:eth3", "attacker:eth1"]

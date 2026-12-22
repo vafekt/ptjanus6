@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+build/
+dist/
+.eggs/
+
+# Virtual envs
+.venv/
+venv/
+env/
+myenv/
+
+# Test / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Artifacts produced by runs
+*.pcap
+*.rules
+/out/
+/artifacts/
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store

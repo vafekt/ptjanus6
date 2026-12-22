@@ -1,0 +1,115 @@
+# ptjanus6 DS-Lite impact lab (RFC 6333 softwire on plain Linux - no Jool needed).
+#
+# DS-Lite built from kernel ipip6 tunnels (IPv4-in-IPv6, outer Next Header 4) + CGN NAT44
+# (iptables MASQUERADE + nf_conntrack). One shared L2 ACCESS segment via the self-contained
+# 'switch' node (internal bridge, no host bridge) carries the softwire between the B4, the
+# AFTR and the attacker; the IPv4 'server' hangs off the AFTR's v4 uplink (a separate link).
+#
+#   b4 (B4, softwire endpoint) ─┐
+#   attacker (ptjanus6) ────────┼─ switch(br0) ── aftr:eth1   aftr:eth2 ── server (IPv4)
+#   aftr:eth1 ──────────────────┘   (AFTR concentrator + CGN NAT44)
+#
+#   Access segment (IPv6) : 2001:db8:a::/64   aftr=::1  b4=::2 (victim softwire src)
+#   Softwire (ipip6)      : aftr0/tun0, well-known DS-Lite addrs 192.0.0.1 (AFTR) / 192.0.0.2 (B4)
+#   Customer inner IPv4   : 192.168.1.0/24   (client 192.168.1.100 behind the B4)
+#   AFTR v4 uplink        : 203.0.113.0/24   aftr=.254 (CGN public) server=.1
+#
+# The B4-spoof test is meaningful precisely because the AFTR identifies the customer ONLY by
+# the OUTER IPv6 source (RFC 6333 6.6, no SAVI): the attacker forges b4's ::2 as outer source.
+#
+# Deploy:  sudo clab deploy -t dslite.clab.yml
+# Destroy: sudo clab destroy -t dslite.clab.yml --cleanup
+name: ptjanus6-dslite
+
+topology:
+  defaults:
+    kind: linux
+  kinds:
+    linux:
+      image: ptjanus6-lab:latest
+  nodes:
+    switch:
+      exec:
+        - ip link add br0 type bridge
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set eth4 master br0
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+        - ip link set eth4 up
+
+    # ---- AFTR: softwire concentrator + CGN NAT44 -------------------------------------
+    # Bind the lab dir read-only so impact_snmp.sh can launch labs/dslite/snmp/aftr_snmp_agent.py
+    # (the management-plane SNMP responder) from /opt/lab. Does not affect impact.sh/
+    # impact_provision.sh, which never start the agent.
+    aftr:
+      binds:
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip -6 addr add 2001:db8:a::1/64 dev eth1
+        - ip addr add 203.0.113.254/24 dev eth2
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+        - sysctl -w net.ipv4.ip_forward=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - sysctl -w net.ipv4.conf.default.rp_filter=0
+        # Point-to-point softwire toward the (victim) B4, keyed on its outer IPv6 - exactly
+        # what makes B4-spoof meaningful: the attacker forges this same outer source.
+        - ip -6 tunnel add aftr0 mode ipip6 remote 2001:db8:a::2 local 2001:db8:a::1 dev eth1 encaplimit none
+        - ip addr add 192.0.0.1/29 dev aftr0
+        - ip link set aftr0 up
+        - sysctl -w net.ipv4.conf.aftr0.rp_filter=0
+        # Return path to the customer inner space goes back down the softwire.
+        - ip route add 192.168.1.0/24 dev aftr0
+        # CGN NAT44: masquerade decapsulated customer traffic out the v4 uplink.
+        - iptables -t nat -A POSTROUTING -o eth2 -j MASQUERADE
+
+    # ---- provisioner: LEGIT DS-Lite DHCPv6 server (serves RFC 6334 opt 64 = real AFTR) -
+    # The baseline provisioning source. Runs labs/dslite/legit_prov.py (scripted scapy
+    # responder - see that file for why kea's opt-64 path is not used). Preference 100, so a
+    # rogue server's Preference 255 is what beats it.
+    provisioner:
+      binds:
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:a::53/64 dev eth1
+
+    # ---- B4: customer softwire endpoint (the legit / victim subscriber) --------------
+    b4:
+      binds:
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:a::2/64 dev eth1
+        - ip -6 tunnel add tun0 mode ipip6 remote 2001:db8:a::1 local 2001:db8:a::2 dev eth1 encaplimit none
+        - ip addr add 192.0.0.2/29 dev tun0
+        - ip addr add 192.168.1.100/32 dev tun0
+        - ip link set tun0 up
+        # Reach the IPv4 world (the server) through the softwire.
+        - ip route add 203.0.113.0/24 dev tun0
+
+    # ---- server: plain IPv4 host on the AFTR's v4 uplink -----------------------------
+    server:
+      exec:
+        - ip link set eth1 up
+        - ip addr add 203.0.113.1/24 dev eth1
+
+    # ---- attacker: ptjanus6 on the IPv6 access segment, no softwire of its own -------
+    attacker:
+      binds:
+        - ../..:/opt/ptjanus6:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:a::666/64 dev eth1
+
+  links:
+    - endpoints: ["switch:eth1", "aftr:eth1"]
+    - endpoints: ["switch:eth2", "b4:eth1"]
+    - endpoints: ["switch:eth3", "attacker:eth1"]
+    - endpoints: ["aftr:eth2", "server:eth1"]
+    - endpoints: ["switch:eth4", "provisioner:eth1"]

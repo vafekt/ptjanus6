@@ -1,0 +1,57 @@
+# ptjanus6 Neighbor Discovery impact lab.
+#
+# Topology (one shared L2 segment, built by the 'switch' node so no host bridge is
+# needed): router (radvd) --- switch --- victim (SLAAC) and attacker (ptjanus6).
+#
+#   router ─┐
+#   victim ─┼─ switch(br0)
+#   attacker┘
+#
+# Deploy:  sudo clab deploy -t nd.clab.yml
+# Destroy: sudo clab destroy -t nd.clab.yml --cleanup
+name: ptjanus6-nd
+
+topology:
+  defaults:
+    kind: linux
+  kinds:
+    linux:
+      image: ptjanus6-lab:latest
+  nodes:
+    switch:
+      exec:
+        - ip link add br0 type bridge
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+
+    router:
+      binds:
+        - radvd.conf:/etc/radvd.conf:ro
+      exec:
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:aaaa::1/64 dev eth1
+        - ip -6 addr add 2001:db8:aaaa::53/64 dev eth1
+
+    victim:
+      exec:
+        - sysctl -w net.ipv6.conf.eth1.accept_ra=2
+        - sysctl -w net.ipv6.conf.eth1.autoconf=1
+        - sysctl -w net.ipv6.conf.eth1.accept_redirects=1
+        - ip link set eth1 up
+
+    attacker:
+      binds:
+        - ../..:/opt/ptjanus6:ro
+      exec:
+        - ip link set eth1 up
+
+  links:
+    - endpoints: ["switch:eth1", "router:eth1"]
+    - endpoints: ["switch:eth2", "victim:eth1"]
+    - endpoints: ["switch:eth3", "attacker:eth1"]

@@ -1,0 +1,137 @@
+# ptjanus6 TUNNELS impact lab (survey 7 - IPv6-in-IPv4 protocol-41 tunnels on plain Linux).
+#
+# Everything here is kernel-native `sit` (IPv6-in-IPv4, IP protocol 41) via iproute2 -
+# no Jool, no tayga, no module/image work. One shared L2 IPv4 segment (the self-contained
+# `switch` node, no host bridge) carries protocol-41 to the tunnel endpoints, exactly where
+# an attacker injects. The `endpoint` is a 6in4 + 6rd tunnel router; `victim6` is an
+# IPv6-only host reachable ONLY via the endpoint's inner side; `relay` is a second tunnel
+# router used only for the (bounded, safe) RFC 6324 loop demonstration.
+#
+#   attacker (ptjanus6) ─┐
+#   relay (loop R2) ─────┼─ switch(br0, IPv4 198.51.100.0/24) ── endpoint:eth1
+#   endpoint:eth1 ───────┘        endpoint:eth2 ── victim6 (IPv6-only 2001:db8:7e::100)
+#
+# Addressing (see labs/README.md "Tunnels lab" for the full narrative):
+#   Shared L2 IPv4   : 198.51.100.0/24   endpoint=.1 (6in4) / .2 (6rd) / .3 (loop R1)
+#                                        relay=.4 (loop R2)   attacker=.66
+#   Native IPv6 (eth1): 2001:db8:66::/64  endpoint=::1 (gw)   attacker=::66
+#                       (the "native IPv6 control path" that the IPv4-only firewall drops)
+#   Inner victim (eth2): 2001:db8:7e::/64  endpoint=::1  victim6=::100
+#   6in4 tunnel sit6in4 : local .1 remote .66 (point-to-point to the attacker)
+#   6rd  tunnel sit6rd  : local .2, 6rd-prefix 2001:6d::/32 (relay_prefix 0.0.0.0/0)
+#   loop tunnels        : endpoint .3 <-> relay .4 (sit), both route 2002::/16 at each other
+#
+# Deploy:  sudo clab deploy  -t tunnels.clab.yml
+# Destroy: sudo clab destroy -t tunnels.clab.yml --cleanup
+#
+# NOTE: needs the host `sit` module (`sudo modprobe sit`); impact.sh checks and says so.
+name: ptjanus6-tunnels
+
+topology:
+  defaults:
+    kind: linux
+  kinds:
+    linux:
+      image: ptjanus6-lab:latest
+  nodes:
+    # ---- shared L2 IPv4 segment (self-contained, no host bridge) --------------------
+    switch:
+      exec:
+        - ip link add br0 type bridge
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set eth4 master br0
+        - ip link set eth5 master br0
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+        - ip link set eth4 up
+        - ip link set eth5 up
+
+    # ---- endpoint: the 6in4 + 6rd tunnel router (also loop router R1) ----------------
+    endpoint:
+      exec:
+        - ip link set eth1 up
+        - ip link set eth2 up
+        # Three IPv4s on the shared segment: one local per tunnel role (clean demux).
+        - ip addr add 198.51.100.1/24 dev eth1
+        - ip addr add 198.51.100.2/24 dev eth1
+        - ip addr add 198.51.100.3/24 dev eth1
+        # Native IPv6 gateway on the shared segment (the control path the firewall blocks).
+        - ip -6 addr add 2001:db8:66::1/64 dev eth1
+        # Inner IPv6 segment down to the victim.
+        - ip -6 addr add 2001:db8:7e::1/64 dev eth2
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - sysctl -w net.ipv4.conf.default.rp_filter=0
+        # (1) 6in4: point-to-point sit tunnel to the attacker's IPv4 (decaps its proto-41).
+        - ip tunnel add sit6in4 mode sit local 198.51.100.1 remote 198.51.100.66 ttl 64
+        - ip -6 addr add 2001:db8:7e:f00d::1/64 dev sit6in4
+        - ip link set sit6in4 up
+        # (2) 6rd: a 6rd BR (prefix 2001:6d::/32, full-32-bit embed). remote=any.
+        - ip tunnel add sit6rd mode sit local 198.51.100.2 ttl 64
+        - ip tunnel 6rd dev sit6rd 6rd-prefix 2001:6d::/32 6rd-relay_prefix 0.0.0.0/0
+        - ip -6 addr add 2001:6d::1/32 dev sit6rd
+        - ip link set sit6rd up
+        # (3) loop R1: one tunnel to decap the attacker's seed, one toward relay R2.
+        - ip tunnel add tun_lp_atk mode sit local 198.51.100.3 remote 198.51.100.66 ttl 64
+        - ip link set tun_lp_atk up
+        - ip tunnel add tun_lp_r2 mode sit local 198.51.100.3 remote 198.51.100.4 ttl 64
+        - ip link set tun_lp_r2 up
+        - ip -6 route add 2002::/16 dev tun_lp_r2
+
+    # ---- relay: second automatic-tunnel router (loop R2) -----------------------------
+    relay:
+      exec:
+        - ip link set eth1 up
+        - ip addr add 198.51.100.4/24 dev eth1
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - ip tunnel add tun_lp_r1 mode sit local 198.51.100.4 remote 198.51.100.3 ttl 64
+        - ip link set tun_lp_r1 up
+        - ip -6 route add 2002::/16 dev tun_lp_r1
+
+    # ---- victim6: IPv6-only host behind the endpoint's inner side --------------------
+    victim6:
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:7e::100/64 dev eth1
+        - ip -6 route add default via 2001:db8:7e::1
+
+    # ---- attacker: ptjanus6 on the shared IPv4 segment (+ a native IPv6 for control) -
+    attacker:
+      binds:
+        - ../..:/opt/ptjanus6:ro
+      exec:
+        - ip link set eth1 up
+        - ip addr add 198.51.100.66/24 dev eth1
+        - ip -6 addr add 2001:db8:66::66/64 dev eth1
+        # Native IPv6 route toward the victim (used only for the blocked-control baseline).
+        - ip -6 route add 2001:db8:7e::/64 via 2001:db8:66::1
+
+    # ---- provisioner: LEGIT DHCPv4 server serving RFC 5969 OPTION_6RD (opt 212) --------
+    provisioner:
+      binds:
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip addr add 198.51.100.53/24 dev eth1
+
+    # ---- ce6rd: 6rd Customer Edge client (provisioned over DHCPv4 for impact_provision.sh)
+    ce6rd:
+      binds:
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+
+  links:
+    - endpoints: ["switch:eth1", "endpoint:eth1"]
+    - endpoints: ["switch:eth2", "attacker:eth1"]
+    - endpoints: ["switch:eth3", "relay:eth1"]
+    - endpoints: ["endpoint:eth2", "victim6:eth1"]
+    - endpoints: ["switch:eth4", "provisioner:eth1"]
+    - endpoints: ["switch:eth5", "ce6rd:eth1"]
