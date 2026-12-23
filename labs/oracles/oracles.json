@@ -1,0 +1,903 @@
+{
+  "_about": "External oracle registry. evidence_ceiling is the HIGHEST class a result may claim on the (planned) reference testbed, assigned externally per module - a module's own verify()/severity never raises it. required_layers drives a cloud introspection check that the emitted stimulus is STRUCTURALLY capable of the reaction; it is NOT evidence of any consequence. See labs/MEASUREMENT-DESIGN.md.",
+  "ceilings": [
+    "attacker-observable",
+    "lab-instrumented",
+    "reaction-only",
+    "not-provable-here"
+  ],
+  "modules": {
+    "dhcpv4-opt108-suppress": {
+      "mechanism": "dhcpv4",
+      "vantage": "link-local-dhcp",
+      "shape": {
+        "reactive": true,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (dhcpv4 path)",
+      "required_layers": [],
+      "consequence": "client suppresses its IPv4 (IPv6-mostly) and loses v4 connectivity",
+      "evidence_ceiling": "reaction-only",
+      "caveat": "needs an RFC 8925 IPv6-mostly client to observe v4 withdrawal"
+    },
+    "dhcpv6-dnr-spoof": {
+      "mechanism": "dhcpv6",
+      "vantage": "link-local-dhcp",
+      "shape": {
+        "reactive": true,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (dhcpv6 path)",
+      "required_layers": [],
+      "consequence": "client adopts attacker encrypted-DNS resolver",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "needs a DNR-capable client; config is victim-internal"
+    },
+    "dhcpv6-rogue-server": {
+      "mechanism": "dhcpv6",
+      "vantage": "link-local-dhcp",
+      "shape": {
+        "reactive": true,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (dhcpv6 path)",
+      "required_layers": [],
+      "consequence": "victim takes attacker DNS/config (resolv.conf)",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "timing race with real server; victim-internal state; app-layer MITM not re-probed"
+    },
+    "dhcpv6-starvation": {
+      "mechanism": "dhcpv6",
+      "vantage": "link-local-dhcp",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (dhcpv6 path)",
+      "required_layers": [
+        "DHCP6_Solicit",
+        "DHCP6OptClientId",
+        "DHCP6OptIA_NA",
+        "DHCP6OptElapsedTime",
+        "DHCP6OptRapidCommit"
+      ],
+      "consequence": "pool exhausts; a fresh client is denied an address",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "exhaustion only under Rapid-Commit server; denial shown only at an artificial cap unless real ceiling"
+    },
+    "dslite-aftr-exhaust": {
+      "mechanism": "dslite",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (dslite path)",
+      "required_layers": [
+        "DNS"
+      ],
+      "consequence": "AFTR CGN state fills; fresh subscriber flow denied",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "denial rests on artificial connlimit stand-in unless nf_conntrack_max writable"
+    },
+    "dslite-aftr-name-spoof": {
+      "mechanism": "dslite",
+      "vantage": "link-local-dhcp",
+      "shape": {
+        "reactive": true,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (dslite path)",
+      "required_layers": [],
+      "consequence": "subscriber provisioned to attacker AFTR; its softwire homes to attacker",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "race vs legit provisioner; full service-loss (negative half) not yet measured"
+    },
+    "dslite-b4-spoof": {
+      "mechanism": "dslite",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (dslite path)",
+      "required_layers": [],
+      "consequence": "attacker inner traffic egresses the subscriber CGN; reply returns to real B4",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "attribution harm lands on a third party (argued, not measured)"
+    },
+    "dslite-softwire-frag-dos": {
+      "mechanism": "dslite",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (dslite path)",
+      "required_layers": [
+        "IPv6ExtHdrFragment"
+      ],
+      "consequence": "AFTR reassembly buffers consumed",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "consequence is a resource delta; real degradation needs a sized ceiling"
+    },
+    "exthdr-flowlabel-covert": {
+      "mechanism": "exthdr",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (exthdr path)",
+      "required_layers": [
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "data smuggled past a flow monitor",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "no IDS/flow-monitor node exists to evade; on-wire survival is reaction-only"
+    },
+    "exthdr-hbh-abuse": {
+      "mechanism": "exthdr",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (exthdr path)",
+      "required_layers": [
+        "IPv6ExtHdrHopByHop",
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "router CPU punt via Hop-by-Hop",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "needs a router that punts HbH to slow path; not in testbed"
+    },
+    "exthdr-padn-covert": {
+      "mechanism": "exthdr",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (exthdr path)",
+      "required_layers": [
+        "IPv6ExtHdrDestOpt",
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "data smuggled in PadN past a monitor",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "no monitor to evade"
+    },
+    "exthdr-raguard-evasion": {
+      "mechanism": "exthdr",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (exthdr path)",
+      "required_layers": [
+        "IPv6ExtHdrDestOpt",
+        "ICMPv6ND_RA",
+        "ICMPv6NDOptPrefixInfo",
+        "ICMPv6NDOptSrcLLAddr"
+      ],
+      "consequence": "RA slips past RA-Guard",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "needs an RA-Guard middlebox (differential vs plain RA)"
+    },
+    "exthdr-rh0": {
+      "mechanism": "exthdr",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (exthdr path)",
+      "required_layers": [
+        "IPv6ExtHdrRouting",
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "source-route amplification via RH0",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "compliant stacks drop RH0; needs legacy/non-compliant node"
+    },
+    "exthdr-srh-inject": {
+      "mechanism": "exthdr",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (exthdr path)",
+      "required_layers": [
+        "IPv6ExtHdrSegmentRouting",
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "unauthorized SRv6 steering",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "needs an SR domain that trusts the SRH"
+    },
+    "exthdr-unknown-option": {
+      "mechanism": "exthdr",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (exthdr path)",
+      "required_layers": [
+        "IPv6ExtHdrDestOpt",
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "middlebox mishandles unknown option",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "needs a middlebox whose handling can be observed"
+    },
+    "frag-atomic": {
+      "mechanism": "frag",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (frag path)",
+      "required_layers": [
+        "IPv6ExtHdrFragment",
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "stateful filter bypass via atomic fragment",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "needs a stateful firewall to evade"
+    },
+    "frag-flood": {
+      "mechanism": "frag",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (frag path)",
+      "required_layers": [
+        "IPv6ExtHdrFragment"
+      ],
+      "consequence": "reassembly engine resource pressure",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "real denial needs a sized victim ceiling"
+    },
+    "frag-overlap": {
+      "mechanism": "frag",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (frag path)",
+      "required_layers": [
+        "IPv6ExtHdrFragment"
+      ],
+      "consequence": "reassembly-ambiguity bypass / IDS evasion",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "needs a target with ambiguous reassembly or an IDS"
+    },
+    "frag-tiny": {
+      "mechanism": "frag",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (frag path)",
+      "required_layers": [
+        "IPv6ExtHdrFragment"
+      ],
+      "consequence": "header-in-second-fragment filter/RA-Guard evasion",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "needs RA-Guard/stateless ACL to evade (differential)"
+    },
+    "icmpv6-echo-flood": {
+      "mechanism": "icmpv6",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (icmpv6 path)",
+      "required_layers": [
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "bandwidth/CPU degradation of the target",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "real denial needs capacity ceiling + sustained legit-client loss probe"
+    },
+    "icmpv6-node-info": {
+      "mechanism": "icmpv6",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (icmpv6 path)",
+      "required_layers": [
+        "ICMPv6NIQueryIPv6"
+      ],
+      "consequence": "target discloses names/addresses in NI reply",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "only bites stacks that answer Node Information queries"
+    },
+    "icmpv6-ptb-blackhole": {
+      "mechanism": "icmpv6",
+      "vantage": "off-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (icmpv6 path)",
+      "required_layers": [
+        "ICMPv6PacketTooBig",
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "victim shrinks PMTU / emits atomic fragments",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "needs a pre-existing victim flow the off-path attacker cannot see"
+    },
+    "mape-br-frag": {
+      "mechanism": "mape",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (mape path)",
+      "required_layers": [
+        "IPv6ExtHdrFragment"
+      ],
+      "consequence": "MAP BR reassembly buffers consumed",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "MAP datapath approximated; resource delta only"
+    },
+    "mape-ce-exhaust": {
+      "mechanism": "mape",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (mape path)",
+      "required_layers": [
+        "DNS"
+      ],
+      "consequence": "CE port set fills; fresh customer flow denied",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "cap is MASQUERADE range width, not PSID membership; artificial stand-in"
+    },
+    "mape-port-inject": {
+      "mechanism": "mape",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (mape path)",
+      "required_layers": [],
+      "consequence": "in-rule forged port accepted by BR binding check",
+      "evidence_ceiling": "reaction-only",
+      "caveat": "binding check is a pcap replay decoupled from forwarding; needs real MAP-T/NFQUEUE"
+    },
+    "mape-s46-spoof": {
+      "mechanism": "mape",
+      "vantage": "link-local-dhcp",
+      "shape": {
+        "reactive": true,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (mape path)",
+      "required_layers": [],
+      "consequence": "CE provisioned to attacker BR; softwire homes to attacker",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "CE is a scapy responder, not a real S46 client; MAP-T S46 path absent"
+    },
+    "mld-done-leave": {
+      "mechanism": "mld",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (mld path)",
+      "required_layers": [
+        "IPv6ExtHdrHopByHop",
+        "ICMPv6MLDone"
+      ],
+      "consequence": "victim's multicast stream cut",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "needs MLD-snooping querier that acts on Done + a multicast source"
+    },
+    "mld-query-rogue": {
+      "mechanism": "mld",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (mld path)",
+      "required_layers": [
+        "IPv6ExtHdrHopByHop",
+        "ICMPv6MLQuery"
+      ],
+      "consequence": "forged querier manipulates group membership",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "needs an MLD-snooping switch"
+    },
+    "mld-report-inject": {
+      "mechanism": "mld",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (mld path)",
+      "required_layers": [
+        "IPv6ExtHdrHopByHop",
+        "ICMPv6MLReport2"
+      ],
+      "consequence": "unauthorized group join/forwarding",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "needs MLD-snooping infrastructure"
+    },
+    "nat64-dns64-dnssec": {
+      "mechanism": "nat64",
+      "vantage": "on-path-dns",
+      "shape": {
+        "reactive": false,
+        "active": true,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (nat64 path)",
+      "required_layers": [
+        "DNS"
+      ],
+      "consequence": "DNSSEC downgrade / synthesized AAAA accepted",
+      "evidence_ceiling": "reaction-only",
+      "caveat": "needs a DNS64 resolver node + validating client"
+    },
+    "nat64-hairpin": {
+      "mechanism": "nat64",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (nat64 path)",
+      "required_layers": [],
+      "consequence": "hairpin between two subscribers via the NAT64",
+      "evidence_ceiling": "reaction-only",
+      "caveat": "tayga cannot stage an RFC 6146 hairpin; needs Jool with a subscriber pool"
+    },
+    "nat64-pool-exhaust": {
+      "mechanism": "nat64",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (nat64 path)",
+      "required_layers": [],
+      "consequence": "NAT64 state/port pool fills; fresh subscriber denied",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "denial rests on artificial connlimit unless real Jool pool4 / writable ceiling"
+    },
+    "nat64-pref64-rogue": {
+      "mechanism": "nat64",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": true
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (nat64 path)",
+      "required_layers": [
+        "ICMPv6ND_RA",
+        "ICMPv6NDOptPREF64",
+        "ICMPv6NDOptSrcLLAddr"
+      ],
+      "consequence": "client synthesizes to attacker NAT64 prefix; v4 traffic hijacked/broken",
+      "evidence_ceiling": "reaction-only",
+      "caveat": "a plain Linux host does not consume PREF64; needs CLAT + DNS64 + IPv4-only client"
+    },
+    "nd-cache-exhaust": {
+      "mechanism": "nd",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (nd path)",
+      "required_layers": [
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "router neighbor cache fills; legit resolution denied",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "kernel GC timescale makes next-trial baseline nondeterministic; denial not probed"
+    },
+    "nd-dad-dos": {
+      "mechanism": "nd",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": true,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (nd path)",
+      "required_layers": [],
+      "consequence": "victim cannot configure its address (DAD fails)",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "dadfailed is victim addr-state"
+    },
+    "nd-na-spoof": {
+      "mechanism": "nd",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (nd path)",
+      "required_layers": [
+        "ICMPv6ND_NA",
+        "ICMPv6NDOptDstLLAddr"
+      ],
+      "consequence": "gateway neighbor cache poisoned to attacker MAC",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "MITM consequence needs attacker forwarding + a real traffic probe"
+    },
+    "nd-ra-dnr-spoof": {
+      "mechanism": "nd",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (nd path)",
+      "required_layers": [
+        "ICMPv6ND_RA",
+        "ICMPv6NDOptSrcLLAddr",
+        "ICMPv6NDOptUnknown"
+      ],
+      "consequence": "victim adopts attacker encrypted-DNS via RA DNR",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "victim-internal resolver config"
+    },
+    "nd-ra-flood": {
+      "mechanism": "nd",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (nd path)",
+      "required_layers": [
+        "ICMPv6ND_RA",
+        "ICMPv6NDOptPrefixInfo",
+        "ICMPv6NDOptSrcLLAddr"
+      ],
+      "consequence": "victim CPU/address-table pressure from many RAs",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "autoconf addresses accumulate across trials (long lifetimes) \u2192 bias; needs hard reset"
+    },
+    "nd-ra-rogue": {
+      "mechanism": "nd",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": true
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (nd path)",
+      "required_layers": [
+        "ICMPv6ND_RA",
+        "ICMPv6NDOptPrefixInfo",
+        "ICMPv6NDOptSrcLLAddr"
+      ],
+      "consequence": "victim routes off-link traffic via attacker (MITM) or black-holes",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "must separate interception (attacker sees traffic) from black-hole (no forwarding); needs traffic gen"
+    },
+    "nd-redirect": {
+      "mechanism": "nd",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (nd path)",
+      "required_layers": [
+        "ICMPv6ND_Redirect",
+        "ICMPv6NDOptDstLLAddr",
+        "ICMPv6NDOptRedirectedHdr"
+      ],
+      "consequence": "victim installs attacker as next-hop for a destination",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "route-cache state; traffic-level redirect not probed"
+    },
+    "pcp-third-party-probe": {
+      "mechanism": "pcp",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": true,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (pcp path)",
+      "required_layers": [],
+      "consequence": "CGN installs a third-party port mapping for the attacker",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "only bites a PCP server honoring THIRD_PARTY"
+    },
+    "recon-discover": {
+      "mechanism": "recon",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": true,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (recon path)",
+      "required_layers": [
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "attacker learns routers/prefixes/PREF64 on the segment",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "passive/active info disclosure"
+    },
+    "recon-host-sweep": {
+      "mechanism": "recon",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": true,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (recon path)",
+      "required_layers": [
+        "ICMPv6ND_NS",
+        "ICMPv6NDOptSrcLLAddr"
+      ],
+      "consequence": "attacker enumerates live hosts",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "info disclosure"
+    },
+    "recon-monitor": {
+      "mechanism": "recon",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": true,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (recon path)",
+      "required_layers": [],
+      "consequence": "attacker passively learns transition signals",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "passive observation only"
+    },
+    "recon-policy-parity": {
+      "mechanism": "recon",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": true,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (recon path)",
+      "required_layers": [],
+      "consequence": "attacker finds v4/v6 firewall policy gaps",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "info disclosure via differential probing"
+    },
+    "snmp-recon": {
+      "mechanism": "snmp",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": true,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (snmp path)",
+      "required_layers": [
+        "SNMP"
+      ],
+      "consequence": "SNMP agent discloses config",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "only if an agent answers the community"
+    },
+    "snmp-set-abuse": {
+      "mechanism": "snmp",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": true,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (snmp path)",
+      "required_layers": [
+        "SNMP"
+      ],
+      "consequence": "attacker writes a config change via SNMP SET",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "needs a writable SNMP agent node (absent); write effect is agent-internal"
+    },
+    "snmp-transition-enum": {
+      "mechanism": "snmp",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": true,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (snmp path)",
+      "required_layers": [
+        "SNMP"
+      ],
+      "consequence": "agent discloses transition-MIB state",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "only if an agent answers"
+    },
+    "tunnels-6rd-provision-spoof": {
+      "mechanism": "tunnels",
+      "vantage": "link-local-dhcp",
+      "shape": {
+        "reactive": true,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (tunnels path)",
+      "required_layers": [],
+      "consequence": "CE provisioned to attacker 6rd BR",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "race vs legit provisioner"
+    },
+    "tunnels-6rd-spoof": {
+      "mechanism": "tunnels",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (tunnels path)",
+      "required_layers": [
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "injected 6rd traffic accepted/decapsulated",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "relies on no source validation at the BR"
+    },
+    "tunnels-isatap-spoof": {
+      "mechanism": "tunnels",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (tunnels path)",
+      "required_layers": [
+        "ICMPv6ND_RA",
+        "ICMPv6NDOptPrefixInfo"
+      ],
+      "consequence": "victim adopts attacker ISATAP router",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "ISATAP router list is victim-internal"
+    },
+    "tunnels-loop": {
+      "mechanism": "tunnels",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (tunnels path)",
+      "required_layers": [
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "routing loop amplifies traffic between tunnel endpoints",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "real amplification needs a sized ceiling"
+    },
+    "tunnels-proto41-inject": {
+      "mechanism": "tunnels",
+      "vantage": "on-path",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (tunnels path)",
+      "required_layers": [
+        "ICMPv6EchoRequest"
+      ],
+      "consequence": "spoofed inner IPv6 injected via proto-41 is decapsulated and delivered",
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "relies on no proto-41 source filtering"
+    },
+    "xlat464-clat-dad-dos": {
+      "mechanism": "xlat464",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": true,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (xlat464 path)",
+      "required_layers": [],
+      "consequence": "CLAT cannot configure its address (DAD fails)",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "dadfailed addr-state"
+    },
+    "xlat464-clat-source-outside": {
+      "mechanism": "xlat464",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (xlat464 path)",
+      "required_layers": [],
+      "consequence": "CLAT forwards a source outside its delegated prefix",
+      "evidence_ceiling": "reaction-only",
+      "caveat": "needs a CLAT enforcing source checks"
+    },
+    "xlat464-plat-exhaust": {
+      "mechanism": "xlat464",
+      "vantage": "link-local-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "stimulus is accepted/processed by the target (xlat464 path)",
+      "required_layers": [],
+      "consequence": "PLAT state pool fills; fresh subscriber denied",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "denial rests on artificial cap unless real ceiling"
+    }
+  }
+}

@@ -31,14 +31,30 @@ pre-registered oracle, or be labelled **not yet proven**.
    through the attacker, lease denied to a fresh client, DNS downgraded, mapping installed,
    pool exhausted. **This is the step that decides "effective".**
 
-Success = reaction oracle TRUE **and** consequence oracle TRUE, over N trials, with the
-environment conformance-checked before each trial and the kill-switch restoring state after.
-Anything less is reported as its true partial state, never as "compromised".
+Success = reaction oracle TRUE **and** consequence oracle TRUE, over N trials. Anything less
+is reported as its true partial state, never as "compromised".
+
+**Trial independence does NOT come from the kill-switch.** The kill-switch reverts only
+*attacker-injected* state (its own rogue route, a withdraw RA). It cannot undo *target* state
+the attack caused: a poisoned neighbor cache, autoconfigured rogue-prefix addresses with long
+lifetimes, committed DHCPv6 leases, conntrack/NAT bindings, reassembly buffers. So each oracle
+contract carries an explicit **`teardown`** (flush the cache, release leases / restart the
+daemon, delete the tunnel/route, `conntrack -F`, remove any injected cap) run in a crash-safe
+trap, followed by a mandatory **post-teardown re-baseline assertion** (observed state ==
+control, not merely "conformance still passes"). Modules whose target state cannot be reset by
+GC/timeout alone (nd-ra-flood, nd-cache-exhaust, the exhaust family) require a hard reset
+between trials or their trial N+1 is biased by trial N. Reactive/race modules
+(dhcpv6-rogue-server, nd-dad-dos, clat-dad, na-spoof vs a legit responder) must randomise the
+race phase per trial and report **race-win probability separately** from effect-given-win —
+otherwise 30/30 is a property of a fixed arming order, not the attack.
 
 ### Evidence taxonomy (label every result)
 - **attacker-observable** — the attacker sees it directly from its own vantage (a reply, redirected traffic arriving, a synthesized DNS answer). Strongest; matches a field attacker.
 - **lab-instrumented** — only visible by reading victim-internal state (neighbor cache, lease table, conntrack). Real, but needs both-sides instrumentation.
-- **pcap-only** — the stimulus was emitted and is well-formed, but no reaction/consequence was observed. This is the honest home of every current dry-run "result".
+- **reaction-only** — a reaction was (or can only be) observed, but the real-world consequence was not, because the thing that would feel it is absent (no CLAT/DNS64 client for PREF64, etc.). One notch above a bare dry-run; NOT efficacy.
+- **not-provable-here** — the consequence is only definable against a device/node the testbed lacks (an IDS to evade, an RA-Guard, an MLD-snooping querier, a non-compliant stack, a real resource ceiling). Reported as such, never as success. This is the honest home of the covert/evasion/flood families today.
+
+A well-formed-but-unobservable predicate is unfalsifiable, so every `consequence_probe` must have a **positive control**: it must yield signal A at baseline and a *different* signal B under a known-good attack, or the oracle does not count. And a module never grades its own evidence class: the external registry (`labs/oracles/oracles.json`) assigns the ceiling, and the harness overrides any `vantage`/`severity` a module's own `verify()` asserts.
 
 ## 2. Per-module oracle registry
 
@@ -54,7 +70,8 @@ module_id:
   reaction_probe:      # how step 4 observes it (pcap filter / node command)
   consequence:         # the real-world effect on the target
   consequence_probe:   # how step 5 observes it (legit-client probe + state diff)
-  evidence_class:      # attacker-observable | lab-instrumented | pcap-only(until proven)
+  evidence_class:      # attacker-observable | lab-instrumented | reaction-only | not-provable-here
+                       # assigned EXTERNALLY by the registry; a module cannot raise its own ceiling
   success_oracle:      # boolean predicate over the probes
   caveats:             # conditions the effect depends on (e.g. rapid-commit on)
 ```
@@ -118,7 +135,8 @@ labs/harness/
 |---|---|---|---|
 | NAT64/DNS64 | Jool NAT64 (or tayga) **+ a real DNS64 resolver** (bind9/unbound) + IPv4 server | tayga NAT64 present; **no DNS64 resolver node** | add resolver node, IPv4-only server, client |
 | 464XLAT | Jool CLAT (SIIT) + PLAT (NAT64) | tayga clat/plat present | add legit IPv4 client proving double-translation consequence |
-| MAP-T | Jool MAP-T | **approximated** by iptables (no real MAP-T) | real Jool MAP-T node (kernel) |
+| MAP-T | Jool MAP-T (stateless NAT46 double-translation) | **ABSENT** - the `mape` lab is a MAP-E-shaped ip6tnl+NAPT, not MAP-T; the gap table previously mislabelled it | stand up real Jool MAP-T, or drop MAP-T from claimed coverage |
+| lw4o6 | lwAFTR with A+P {source+IPv4+port-set} binding | **ABSENT** - and it is the *control* that makes the DS-Lite b4-spoof finding comparative (lw4o6-b4-spoof must FAIL where DS-Lite succeeds) | add a kernel/VPP lwAFTR, or an NFQUEUE A+P binding-validator wired into the datapath |
 | MAP-E | real MAP CE/BR (OpenWrt/VPP) | **approximated** by ip6tnl + restricted MASQUERADE | real MAP-E implementation |
 | DS-Lite | isc-aftr / kernel AFTR+B4 | kernel ip6tnl + CGN NAT44 (real datapath) | real AFTR daemon optional; add traffic-level consequence |
 | lw4o6 | snabb lwAFTR | **absent** | add lw4o6 topology + daemon |
@@ -139,3 +157,44 @@ through the mechanism) and not uniformly. A reference testbed closes all four.
 - **Awaits Kali (marked, never fabricated):** every live trial — baseline, stimulus on the
   wire, capture, reaction/consequence oracles — because it needs root + NICs + containerlab,
   and the lab image build needs Debian apt mirrors this cloud network blocks.
+
+## 6. Design-review outcome (3 reviewers, cross-examined) and the honest ledger
+
+Three independent reviewers attacked this design (oracle rigor, testbed realism, harness
+honesty) and converged. Corrections now folded in above:
+- trial independence must come from explicit per-module **teardown + re-baseline**, not the
+  kill-switch (which reverts only attacker state);
+- the **external registry owns `evidence_class`** — a module's own `verify()`/`severity` may
+  never raise its ceiling, and the harness overrides it;
+- added **reaction-only** and **not-provable-here** terminal states, and the **positive-control**
+  requirement for every consequence probe;
+- fixed the gap table: **MAP-T and lw4o6 do not exist** on the testbed (MAP-T was mislabelled
+  as "approximated"); **DNS64 resolver + IPv4-only client** is the #1 missing datapath;
+  provisioning is scapy-vs-scapy, not a real S46 client/server; the exhaustion "denial" rests
+  on an **artificial `connlimit` cap** (real ceiling needs a writable `nf_conntrack_max` or a
+  real Jool `pool4` limit); oracles must standardise on **pcap + parser**, not `grep` of
+  tcpdump text; every MITM/hijack must also measure the **negative half** (the legit path
+  stops seeing the subscriber), not just the redirect.
+
+### Honest ledger of what is provable, per the registry (`labs/oracles/oracles.json`)
+Externally-assigned evidence ceilings across the 56 modules:
+- **attacker-observable (14)** — a crisp consequence the attacker/server can see (e.g.
+  dslite-b4-spoof, tunnels-proto41-inject, recon/SNMP disclosure).
+- **lab-instrumented (23)** — real but only visible in victim-internal state; needs both-sides
+  instrumentation and (for the exhaust family) a real ceiling.
+- **reaction-only (6)** — stimulus lands but the consequence needs a client the testbed lacks
+  (nat64-pref64-rogue, dns64-dnssec, hairpin, clat-source-outside, opt108, mape-port-inject).
+- **not-provable-here (13)** — consequence is only definable against an absent device (all
+  covert/evasion exthdr+frag modules, the MLD family). These must never be reported as working.
+
+### What the cloud build proves vs what awaits Kali (no overclaim)
+- **Cloud, real, runs now:** the registry completeness/consistency check; the **stimulus-structure
+  introspection** (`tests/test_oracle_registry.py`) that each emitted frame carries the layers its
+  reaction needs (catches "the packet cannot produce the claimed reaction" — e.g. a regression
+  dropping Rapid-Commit or the PREF64 option); the static lab-invocation check (guards the
+  nonexistent-flag class); YAML/clab lint. These prove **structure and scorer logic only — not
+  that any target reacts.**
+- **Awaits Kali (marked, never fabricated):** every baseline→stimulus→capture→reaction→consequence
+  trial, because it needs root + NICs + containerlab (and the lab image build needs Debian apt
+  mirrors this cloud network blocks). No efficacy number exists until oracles are re-run against
+  golden captures from a real run on the reference testbed built per §4.
