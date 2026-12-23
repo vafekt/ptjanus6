@@ -279,6 +279,22 @@ def map_psid_port(psid: int, psid_len: int, psid_offset: int = 6, i: int = 1, j:
     return port
 
 
+def map_psid_of_port(value: int, psid_len: int, psid_offset: int = 6) -> int:
+    """Inverse of the PSID-bit placement in :func:`map_psid_port`: extract the PSID that a
+    16-bit port OR IPv4 fragment-Identification value encodes (RFC 7597 App. B bit layout
+    ``[A high | PSID (k) | M low]``). RFC 7599 Sec 10.3 has a MAP-T CE place its IPv4
+    fragment-id inside its own port-set range using this same layout, so reading the PSID
+    bits back out of a fragment-id tells you which CE a (translated) fragment claims to be
+    from - the check a cross-CE frag-id-collision attack must defeat. ``psid_len`` 0 (no
+    port sharing) encodes no PSID, so this returns 0."""
+    if psid_len <= 0:
+        return 0
+    m = 16 - psid_offset - psid_len
+    if m < 0:
+        raise ValueError("psid_offset + psid_len must not exceed 16")
+    return (value >> m) & ((1 << psid_len) - 1)
+
+
 def map_ce_address(rule_prefix: str, ipv4: str, psid: int) -> str:
     """Build a MAP-E Customer-Edge IPv6 address whose interface identifier encodes the
     shared IPv4 and the Port-Set ID (RFC 7597 Sec 5.2).

@@ -255,7 +255,7 @@ def test_cli_flat_modes_list_help_errors_and_output_dir(monkeypatch, capsys, spy
 
     # -t list and -t list -j and -t list -j -vv
     assert _run_main(monkeypatch, ["-t", "list", "-j"]) == 0
-    assert json.loads(capsys.readouterr().out)["total"] == 56
+    assert json.loads(capsys.readouterr().out)["total"] == 57
     assert _run_main(monkeypatch, ["-t", "list", "-j", "-vv"]) == 0
     out_lvv = capsys.readouterr().out
     assert "Json output" in out_lvv and "nd-ra-rogue" in out_lvv

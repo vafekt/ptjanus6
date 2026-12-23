@@ -900,6 +900,25 @@
       "consequence": "PLAT state pool fills; fresh subscriber denied",
       "evidence_ceiling": "lab-instrumented",
       "caveat": "denial rests on artificial cap unless real ceiling"
+    },
+    "mapt-fragid-collision": {
+      "mechanism": "mapt",
+      "vantage": "map-ce",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "BR translates the first-fragment IPv6->IPv4 keeping the forged id; the fragment reaches the shared-IPv4 destination's reassembly",
+      "required_layers": [
+        "IPv6ExtHdrFragment",
+        "UDP"
+      ],
+      "consequence": "cross-subscriber fragment reassembly corruption / DoS for a CE sharing the IPv4 (RFC 7599 Sec 10.3)",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "needs two CEs sharing one IPv4 behind a real MAP-T BR + a destination that reassembles on (IPv4 src, id); consequence is live-only",
+      "structural_conformance": "verified-offline: source decodes to attacker PSID (RFC 7597 Sec 5.2) while fragment-id encodes the victim PSID range (RFC 7599 Sec 10.3) - tests/test_mapt_fragid_collision.py",
+      "status": "stimulus-conformant-efficacy-unverified"
     }
   },
   "conformance_values": [

@@ -33,6 +33,7 @@ MECHANISM_MODULES: dict[str, tuple[str, ...]] = {
         "dslite-aftr-exhaust", "dslite-softwire-frag-dos",
     ),
     "mape": ("mape-s46-spoof", "mape-port-inject", "mape-ce-exhaust", "mape-br-frag"),
+    "mapt": ("mapt-fragid-collision",),
     "nat64": ("nat64-pref64-rogue", "nat64-pool-exhaust", "nat64-hairpin", "nat64-dns64-dnssec"),
     "xlat464": (
         "xlat464-clat-source-outside", "xlat464-clat-dad-dos", "xlat464-plat-exhaust",

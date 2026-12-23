@@ -35,7 +35,7 @@ AFTR_FINDING = {
 
 def test_list_capabilities_has_56_modules_including_gap_ids():
     caps = service.list_capabilities()
-    assert len(caps) == 56
+    assert len(caps) == 57
     ids = {c["id"] for c in caps}
     for gap in GAP_IDS:
         assert gap in ids
