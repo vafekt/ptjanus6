@@ -122,3 +122,40 @@ def aggregate(entry: dict, trials: list[dict]) -> dict:
         "trials_dropped_not_restored": dropped,
         "provable_here": entry["evidence_ceiling"] != "not-provable-here",
     }
+
+
+def _load_entry(registry_path: str, module: str) -> dict:
+    import json
+    with open(registry_path) as fh:
+        reg = json.load(fh)
+    table = reg.get("modules", reg)
+    if module not in table:
+        raise SystemExit(f"no oracle entry for {module!r} in {registry_path}")
+    return table[module]
+
+
+def main(argv: Optional[list] = None) -> int:
+    """CLI: score probe files for one module and print the aggregated row as JSON.
+
+    Usage: eval_oracle.py <registry.json> <module-id> <probe1.json> [<probe2.json> ...]
+    Each probe file is the JSON emitted by run_trial.sh's emit_probe. Prints nothing fabricated:
+    with zero probe files it reports n_valid 0 and a null success_rate.
+    """
+    import json
+    import sys
+
+    argv = argv if argv is not None else sys.argv[1:]
+    if len(argv) < 2:
+        raise SystemExit("usage: eval_oracle.py <registry.json> <module-id> <probe.json>...")
+    registry_path, module, probe_files = argv[0], argv[1], argv[2:]
+    entry = _load_entry(registry_path, module)
+    scored = []
+    for pf in probe_files:
+        with open(pf) as fh:
+            scored.append(score_trial(entry, json.load(fh)))
+    print(json.dumps(aggregate(entry, scored), indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

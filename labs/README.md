@@ -29,6 +29,17 @@ testbed are in [`SPEC.md`](SPEC.md); the end-to-end exploitability-measurement p
 The containerlab topologies below are the concrete realization; a full multi-mechanism
 measurement run additionally needs a root-capable host.
 
+**Observe-consequence layer (2026-12).** A design review found the checking method itself was
+weak: a well-formed packet was being read as a working attack. The corrected method — observe
+the target from *before* the stimulus through to the downstream *consequence*, with a
+pre-registered oracle — and an honest accounting of what this testbed can and cannot prove are
+in [`MEASUREMENT-DESIGN.md`](MEASUREMENT-DESIGN.md). Per-module oracles and honest evidence
+ceilings: [`oracles/oracles.json`](oracles/oracles.json). The runnable harness (scorer validated
+in CI; trial scripts await Kali): [`harness/`](harness/README.md). The full reference testbed
+still to be built (real MAP-T, lw4o6 control, DNS64, S46, NFQUEUE binding, real ceilings):
+[`REFERENCE-TESTBED.md`](REFERENCE-TESTBED.md). A candid self-audit of what was *not* sound in
+the first verification pass: [`SELF-AUDIT.md`](SELF-AUDIT.md).
+
 ## Requirements
 - Docker, and [containerlab](https://containerlab.dev) (`bash -c "$(curl -sL https://get.containerlab.dev)"`).
 - The lab image: `docker build -t ptjanus6-lab:latest labs/image`.
