@@ -92,7 +92,7 @@ else no "native control not cleanly blocked (victim=${CTL}, drop=${CTL_DROP})"; 
 onsh endpoint "ip6tables -Z FORWARD"
 cap_start victim6 "icmp6 and ip6[40]==128" /tmp/p41_tun.cap 6
 sleep 1
-on attacker $PT tunnels proto41-inject -i eth1 --attack --i-am-authorized \
+on attacker $PT tunnels proto41-inject -i eth1 \
    --target "$ENDP_6IN4" --outer-src "$ATK_V4" --outer-dst "$ENDP_6IN4" \
    --inner-src 2001:db8:dead::1 --inner-dst "$VICTIM6" --dst-mac "$EMAC" -c 1 >/tmp/p41.log 2>&1
 grep -iE 'attack:' /tmp/p41.log | sed 's/^/    /'
@@ -115,7 +115,7 @@ echo "== tunnels 6rd-spoof (7.3, RFC 5969 9.2): embedded-source != outer-source 
 B=$(rd_rxerr)
 cap_start victim6 "icmp6 and ip6[40]==128" /tmp/rd_match.cap 6
 sleep 1
-on attacker $PT tunnels 6rd-spoof -i eth1 --attack --i-am-authorized \
+on attacker $PT tunnels 6rd-spoof -i eth1 \
    --target "$ENDP_6RD" --outer-src "$ATK_V4" --outer-dst "$ENDP_6RD" \
    --sixrd-prefix "$SIXRD_PFX" --spoof-v4 "$ATK_V4" --inner-dst "$VICTIM6" --dst-mac "$EMAC" -c 1 >/dev/null 2>&1
 sleep 2
@@ -130,7 +130,7 @@ else no "matching 6rd packet did NOT reach the victim - 6rd path broken, mismatc
 B=$(rd_rxerr)
 cap_start victim6 "icmp6 and ip6[40]==128" /tmp/rd_mis.cap 6
 sleep 1
-on attacker $PT tunnels 6rd-spoof -i eth1 --attack --i-am-authorized \
+on attacker $PT tunnels 6rd-spoof -i eth1 \
    --target "$ENDP_6RD" --outer-src "$ATK_V4" --outer-dst "$ENDP_6RD" \
    --sixrd-prefix "$SIXRD_PFX" --spoof-v4 198.51.100.7 --inner-dst "$VICTIM6" --dst-mac "$EMAC" -c 1 >/tmp/rd.log 2>&1
 grep -iE 'attack:' /tmp/rd.log | sed 's/^/    /'
@@ -163,7 +163,7 @@ on endpoint ping -c1 -W1 "$RELAY_LP" >/dev/null 2>&1   # prime ARP .3<->.4 (no f
 # Verbose capture (-v): we need the DECODED inner IPv6 Hop Limit to show the decrement.
 onsh relay "rm -f /tmp/loop.cap"; onbg relay sh -c "timeout 6 tcpdump -lnvU -i eth1 'ip proto 41' > /tmp/loop.cap 2>&1"
 sleep 1
-on attacker $PT tunnels tunnel-loop -i eth1 --attack --i-am-authorized \
+on attacker $PT tunnels tunnel-loop -i eth1 \
    --target "$ENDP_LP" --outer-src "$ATK_V4" --outer-dst "$ENDP_LP" \
    --r1-v4 "$ENDP_LP" --r2-v4 "$RELAY_LP" --hoplimit "$HOPLIMIT" --dst-mac "$EMAC" -c 1 >/tmp/loop.log 2>&1
 grep -iE 'attack:' /tmp/loop.log | sed 's/^/    /'

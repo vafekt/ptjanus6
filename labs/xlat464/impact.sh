@@ -95,7 +95,7 @@ echo "== xlat464-plat-exhaust (flood delegated-prefix-sourced flows -> PLAT shar
 onsh plat "conntrack -F 2>/dev/null"
 BEFORE=$(ct_v4)
 echo "  PLAT NAT44 (ipv4) conntrack entries BEFORE: ${BEFORE}"
-on attacker $PT xlat464 plat-exhaust -i eth1 --attack --i-am-authorized \
+on attacker $PT xlat464 plat-exhaust -i eth1 \
    --target "$PREF64" --prefix "$PREF64" --v4-dst "$SERVER_V4" \
    --clat-prefix "$CLAT_PREFIX" --proto tcp-syn --dport 80 --num 1000 \
    --gateway "$PLAT_V6" --router-mac "$PLAT_MAC" -c 1 >/tmp/exhaust.log 2>&1
@@ -114,7 +114,7 @@ else no "PLAT NAT44 state did not climb as expected (${BEFORE}->${AFTER})"; fi
 echo "  -- demonstrate 'fresh legit customer flow refused' with an ARTIFICIAL state cap (stand-in; see note) --"
 CAP=50
 onsh plat "iptables -I FORWARD -m connlimit --connlimit-above ${CAP} --connlimit-mask 0 -j DROP; conntrack -F 2>/dev/null"
-on attacker $PT xlat464 plat-exhaust -i eth1 --attack --i-am-authorized \
+on attacker $PT xlat464 plat-exhaust -i eth1 \
    --target "$PREF64" --prefix "$PREF64" --v4-dst "$SERVER_V4" \
    --clat-prefix "$CLAT_PREFIX" --proto tcp-syn --dport 80 --num 400 \
    --gateway "$PLAT_V6" --router-mac "$PLAT_MAC" -c 1 >/dev/null 2>&1
@@ -143,7 +143,7 @@ BOGUS=2001:db8:bad::1
 cap_start plat    nat64 "udp and port 53" /tmp/src-tun.cap 6
 cap_start server4 eth1  "udp and port 53" /tmp/src-srv.cap 6
 sleep 1
-on attacker $PT xlat464 clat-source-outside -i eth1 --attack --i-am-authorized \
+on attacker $PT xlat464 clat-source-outside -i eth1 \
    --target "$PREF64" --prefix "$PREF64" --v4-dst "$SERVER_V4" --bogus-src "$BOGUS" \
    --gateway "$PLAT_V6" --router-mac "$PLAT_MAC" -c 1 >/tmp/source.log 2>&1
 sleep 2.5
@@ -172,7 +172,7 @@ fi
 echo "== xlat464-clat-dad-dos (reactive DAD denial of the CLAT translation address on the shared link) =="
 echo "  [caveat] tayga's CLAT translation address lives on a point-to-point TUN (no DAD there);"
 echo "           this proves the DAD-denial mechanism against that address on the multi-access link."
-onbg attacker $PT xlat464 clat-dad-dos -i eth1 --attack --i-am-authorized \
+onbg attacker $PT xlat464 clat-dad-dos -i eth1 \
    --target "$CLAT_PREFIX" --clat-addr "$CLAT_XLAT" -c 0 --timeout 18
 sleep 2
 # The CLAT attempts to claim its single translation address on the shared segment (a /128, so it

