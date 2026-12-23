@@ -45,6 +45,21 @@ def _default_runner(plugin: "AttackPlugin", ctx: "AttackContext") -> "AttackResu
     return plugin.run(ctx)
 
 
+def _release_killswitch(ctx: "AttackContext") -> None:
+    """Revert a module's injected state and release its kill-switch, now.
+
+    A campaign runs many modules in one process, so it cannot lean on the per-process
+    atexit/signal hooks a one-shot CLI relies on: that would defer every module's undo to
+    the end and leak one hijacked-signal handler per undoable module (last-armed wins).
+    Firing then disarming here reverts each module right after it runs - the same net
+    effect as a single-module CLI run, which also undoes when its process exits - and
+    keeps one module's undo state out of the next. In dry-run no undo is registered, so
+    fire() sends nothing.
+    """
+    ctx.killswitch.fire()
+    ctx.killswitch.disarm()
+
+
 def _module_context(base_ctx: "AttackContext", plugin: "AttackPlugin") -> "AttackContext":
     """A per-module context: the campaign's run shape, the module's own options.
 
@@ -83,6 +98,8 @@ def gather_recon(
         except Exception as exc:
             notes.append(f"recon '{recon_id}' failed: {exc}")
             continue
+        finally:
+            _release_killswitch(ctx)
         findings.extend(result.findings or [])
         notes.extend(f"[{recon_id}] {note}" for note in (result.notes or []))
     return findings, notes
@@ -140,6 +157,8 @@ def run_campaign(
             outcomes.append(
                 ModuleOutcome(module_id, mechanism, ran=False, error=str(exc))
             )
+        finally:
+            _release_killswitch(ctx)
 
     if not recon_findings:
         notes.append(

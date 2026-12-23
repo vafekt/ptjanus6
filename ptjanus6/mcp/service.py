@@ -174,13 +174,21 @@ def run_module(
         result = plugin.run(ctx)
     except Exception as exc:                  # a module bug must not crash the caller
         return {"error": "run_failed", "detail": str(exc)}
+    finally:
+        # This service backs a persistent daemon, not a one-shot process, so the
+        # kill-switch's atexit/signal hooks will not fire on their own. Revert this
+        # run's injected state and release the hooks now; otherwise every undoable
+        # run leaks an atexit handler and re-hijacks SIGINT/SIGTERM (see
+        # core.safety.KillSwitch.disarm). In dry-run no undo is ever registered, so
+        # fire() is a no-op and nothing goes on the wire.
+        ctx.killswitch.fire()
+        ctx.killswitch.disarm()
 
     return {
         "module_id": module_id,
         "mode": run_mode.value,
         "packets_built": result.packets_built,
         "packets_sent": result.packets_sent,
-        "packets_blocked": result.packets_blocked,
         "interrupted": result.interrupted,
         "findings": list(result.findings or []),
         "notes": list(result.notes or []),

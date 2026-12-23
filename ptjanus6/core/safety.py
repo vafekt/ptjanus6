@@ -62,6 +62,11 @@ class KillSwitch:
         that runs many attacks in one process must call it after each run; otherwise
         kill-switches accumulate atexit handlers and each one keeps hijacking
         SIGINT/SIGTERM (last-armed wins).
+
+        Call it *after* :meth:`fire` (the batch pattern is fire-then-disarm): it resets the
+        switch to a pristine, disarmed state - undos cleared and the fire-once latch
+        released - so the same instance can be reused for the next run without replaying a
+        previous run's undos or silently dropping new ones.
         """
         with self._lock:
             if not self._armed:
@@ -78,6 +83,11 @@ class KillSwitch:
                     signal.signal(sig, prev)
                 except (ValueError, TypeError):
                     pass
+        with self._lock:
+            self._undos = []
+            self._fired = False
+            self._prev_sigint = None
+            self._prev_sigterm = None
 
     def _on_signal(self, signum, frame):  # pragma: no cover - interactive
         ptprinthelper.ptprint(
