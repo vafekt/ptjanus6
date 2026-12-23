@@ -128,7 +128,6 @@ def test_full_dryrun_preview_of_whole_arsenal_sends_zero_packets(spy_send):
     for outcome in res.outcomes:
         assert outcome.result.mode is RunMode.DRYRUN
         assert outcome.result.packets_sent == 0
-        assert outcome.result.packets_blocked == 0
     # snmp has no link-recon signal, so it is not selected; everything else is.
     assert not any(m.startswith("snmp-") for m in res.selected_modules)
     assert len(res.selected_modules) >= 40         # the whole non-snmp arsenal was previewed

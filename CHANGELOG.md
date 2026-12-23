@@ -8,9 +8,10 @@ All notable changes to ptjanus6 are documented here. The format is based on
 ### Added
 - Core engine: the `AttackPlugin` contract (`build()` + optional options/undo/
   remediation), run context, registry with auto-discovery and coverage matrix.
-- Safety model: safe-by-default `dry-run` (no packets on the wire), `--attack` +
-  `--i-am-authorized` + `--target` gate for sending, loud lab banner, and a
-  kill-switch that reverts injected state.
+- Safety model: sending is the default; `-dry-run` previews (builds packets and writes a
+  pcap, no packets on the wire), `-target` records the engagement scope (not enforced), a
+  loud lab banner precedes a sending run, and an auto-revert kill-switch undoes injected
+  state on exit (and per run in the campaign engine / MCP service) unless `-no-undo` is set.
 - Output: pcap writer (inspect packets before/while firing), Penterep `PtJsonLib`
   JSON, terminal reports.
 - Reactive plugin shape (sniff-and-respond) with dry-run preview via a synthetic
@@ -277,7 +278,7 @@ THC-IPv6 / SI6 (point it at a live interface, discover the segment, attack with 
   - Flat `ptnetinspector`-style `-t <module> [module ...] ...` and `-ts <filter>` dispatch alongside
     the original `<category> <attack>` subcommands; single-dash Penterep flags (`-prefix`, `-dns`,
     `-rpref`, `-chl`, `-smac`, `-sip`, `-d`, `-period`, `-vv`/`-vvv`, `-less`, `-4`, `-6`,
-    `-target`, `-attack`, `-i-am-authorized`) normalized cleanly.
+    `-target`) normalized cleanly.
   - Added interface existence/up-state validation (`wire.validate_interface` / `interface_is_up`),
     MAC/IP validation (`is_valid_mac` / `is_valid_ip`), `difflib` nearest-match suggestions, and
     AppDirs interface-scoped artifact storage (`ptjanus6/utils/path.py`).

@@ -213,7 +213,6 @@ def test_cleanup_sent_counted_and_pcapd_through_active_run(monkeypatch, spy_send
 
     assert any(f["type"] == "pcp-third-party-accepted" for f in res.findings)
     assert res.packets_sent == 2                       # probe + lifetime-0 delete
-    assert res.packets_blocked == 0
     assert len(res.packets) == 2                        # both land in the pcap
     assert any("cleanup: sent 1" in n for n in res.notes)
 

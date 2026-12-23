@@ -63,7 +63,6 @@ def test_attack_mode_sends_and_arms_undo(spy_send):
     result = plugin.run(ctx)
     assert result.packets_built == 1
     assert result.packets_sent == 1
-    assert result.packets_blocked == 0
     assert spy_send["sendp_l2"] == 1
     assert len(ks._undos) == 1 and ks._armed is True
 

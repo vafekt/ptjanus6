@@ -30,7 +30,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 
 class RunMode(str, Enum):
-    """How a plugin is being run. ``DRYRUN`` is the safe default (no packets sent)."""
+    """How a plugin is being run. ``ATTACK`` is the default; ``DRYRUN`` previews (no packets sent)."""
 
     DRYRUN = "dry-run"
     ATTACK = "attack"
@@ -62,7 +62,6 @@ class AttackResult:
     packets: list = field(default_factory=list)   # the ONE authoritative build
     packets_built: int = 0
     packets_sent: int = 0
-    packets_blocked: int = 0   # frames the target-scope safety lock refused to send
     pcap_path: str | None = None
     interrupted: bool = False
     notes: list[str] = field(default_factory=list)
@@ -131,8 +130,8 @@ class AttackPlugin(ABC):
 
         Base: nothing. An active module may override this to undo a side effect its probe
         left behind - e.g. delete a mapping it opened - so an authorized probe leaves no
-        state on the target. Returned frames go through the same scope-locked send choke
-        point and are written to the pcap. Only invoked in a sending run.
+        state on the target. Returned frames go through the same single send primitive
+        and are written to the pcap. Only invoked in a sending run.
         """
         return []
 
@@ -235,11 +234,6 @@ class AttackPlugin(ABC):
                     self._execute(ctx, result.packets, result)
         finally:
             self._finish_observer(ctx, result, observer)
-        if result.packets_blocked:
-            result.notes.append(
-                f"safety lock: blocked {result.packets_blocked} packet(s) aimed outside the "
-                "--target scope (not sent); widen --target or check the module's options"
-            )
         return result
 
     # --- active recon: send probes while sniffing, then analyse the replies
@@ -361,8 +355,8 @@ class AttackPlugin(ABC):
     def _run_cleanup(self, ctx: "AttackContext", result: AttackResult) -> None:
         """Send any post-run cleanup frames the module provides (opt-in; active recon).
 
-        Cleanup frames revert state the probe created; they go through the scope-locked
-        choke point, are counted in packets_sent, and are appended to result.packets so
+        Cleanup frames revert state the probe created; they go through the single send
+        primitive, are counted in packets_sent, and are appended to result.packets so
         they appear in the pcap. Never sends in a non-sending mode.
         """
         if not ctx.mode.sends_packets:

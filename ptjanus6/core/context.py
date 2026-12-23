@@ -25,7 +25,8 @@ class AttackContext:
     src_mac: str | None = None
     src_ip: str | None = None
 
-    # target scope (required before any packet is sent in attack mode)
+    # engagement scope: recorded in the JSON/report and used to pick a representative
+    # destination host; not enforced (it does not block out-of-scope sends)
     targets: list[str] = field(default_factory=list)
 
     # authorization + run shape
@@ -70,7 +71,7 @@ class AttackContext:
         returned unchanged; a CIDR resolves to a representative host inside it (network
         address + 1, or the address itself for a /128-style single-host entry); with no
         declared scope the caller's own ``default`` is used. This keeps ``targets`` meaning
-        "scope" (for the send lock) while still giving single-target modules a usable dst.
+        "scope" (recorded and reported) while still giving single-target modules a usable dst.
         """
         if not self.targets:
             return default
