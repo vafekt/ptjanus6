@@ -1,5 +1,5 @@
 {
-  "_about": "External oracle registry. evidence_ceiling is the HIGHEST class a result may claim on the (planned) reference testbed, assigned externally per module - a module's own verify()/severity never raises it. required_layers drives a cloud introspection check that the emitted stimulus is STRUCTURALLY capable of the reaction; it is NOT evidence of any consequence. See labs/MEASUREMENT-DESIGN.md.",
+  "_about": "External oracle registry. evidence_ceiling is the HIGHEST class a result may claim on the (planned) reference testbed, assigned externally per module - a module's own verify()/severity never raises it. required_layers drives a cloud introspection check that the emitted stimulus is STRUCTURALLY capable of the reaction; it is NOT evidence of any consequence. See labs/MEASUREMENT-DESIGN.md. | HONESTY RATCHET (added for coverage-expansion modules): optional fields structural_conformance (what the OFFLINE oracle proves: verified-offline | partial | n/a, with the RFC clause and test) and status (stimulus-conformant-efficacy-unverified | stimulus-only-unverified | measured). These are ORTHOGONAL to evidence_ceiling: an offline structural proof NEVER raises the efficacy ceiling. A module at not-provable-here MUST NOT appear in any exploitability/success-rate table; only a real Kali measurement promotes the ceiling (not-provable-here -> reaction-only -> lab-instrumented -> attacker-observable), a one-way ratchet.",
   "ceilings": [
     "attacker-observable",
     "lab-instrumented",
@@ -194,9 +194,11 @@
         "ICMPv6NDOptPrefixInfo",
         "ICMPv6NDOptSrcLLAddr"
       ],
-      "consequence": "RA slips past RA-Guard",
+      "consequence": "rogue RA slips past a stateless RA-Guard (one of RFC 7113's technique families)",
       "evidence_ceiling": "not-provable-here",
-      "caveat": "needs an RA-Guard middlebox (differential vs plain RA)"
+      "caveat": "needs an RA-Guard middlebox; efficacy is the differential vs a plain RA, live-only",
+      "structural_conformance": "verified-offline: RFC 7113 Sec 2 evasion shape (base Next-Header is an EH, or RA absent from first fragment) - tests/test_raguard_evasion_matrix.py",
+      "status": "stimulus-conformant-efficacy-unverified"
     },
     "exthdr-rh0": {
       "mechanism": "exthdr",
@@ -899,5 +901,15 @@
       "evidence_ceiling": "lab-instrumented",
       "caveat": "denial rests on artificial cap unless real ceiling"
     }
-  }
+  },
+  "conformance_values": [
+    "verified-offline",
+    "partial",
+    "n/a"
+  ],
+  "status_values": [
+    "stimulus-conformant-efficacy-unverified",
+    "stimulus-only-unverified",
+    "measured"
+  ]
 }

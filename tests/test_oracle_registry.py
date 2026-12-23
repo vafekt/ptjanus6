@@ -56,6 +56,34 @@ def test_every_entry_has_an_honest_ceiling_and_required_fields():
             assert field in entry and entry[field] != "", f"{mid}: missing {field}"
 
 
+def test_optional_honesty_ratchet_fields_are_well_formed():
+    """structural_conformance / status (added for coverage-expansion modules) are orthogonal
+    to evidence_ceiling: proving the stimulus structure offline never raises the efficacy
+    ceiling. When present, they must use the declared vocabularies, and a module that is only
+    structurally verified offline must still sit at not-provable-here for efficacy (no live
+    measurement has happened in cloud)."""
+    reg = _load_oracles()
+    oracles = reg["modules"]
+    conformance_vocab = set(reg.get("conformance_values", []))
+    status_vocab = set(reg.get("status_values", []))
+    for mid, entry in oracles.items():
+        if "structural_conformance" in entry:
+            tag = entry["structural_conformance"].split(":", 1)[0].strip()
+            assert tag in conformance_vocab, f"{mid}: bad structural_conformance tag {tag!r}"
+            # an offline structural proof must NOT be dressed up as an efficacy result
+            if tag == "verified-offline":
+                assert entry["evidence_ceiling"] == "not-provable-here", (
+                    f"{mid}: offline structural proof must keep efficacy at not-provable-here "
+                    f"until a real Kali measurement promotes it (one-way ratchet)"
+                )
+        if "status" in entry:
+            assert entry["status"] in status_vocab, f"{mid}: bad status {entry['status']!r}"
+            if entry["status"] != "measured":
+                assert entry["evidence_ceiling"] == "not-provable-here", (
+                    f"{mid}: unmeasured module must stay at not-provable-here"
+                )
+
+
 @pytest.mark.parametrize("mid", sorted(_load_oracles()["modules"]))
 def test_emitted_stimulus_is_structurally_capable_of_its_reaction(mid):
     """Build the module's frame (no send) and assert it carries the layers the reaction needs.

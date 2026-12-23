@@ -16,7 +16,6 @@ Usage:  legit_prov.py -i <iface> [--aftr-name aftr.real.example] [--preference 1
 from __future__ import annotations
 
 import argparse
-import struct
 
 from scapy.config import conf
 from scapy.layers.inet import UDP

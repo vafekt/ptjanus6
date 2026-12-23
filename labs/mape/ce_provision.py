@@ -68,7 +68,7 @@ def parse_container(data: bytes) -> dict:
         if code == OPTION_S46_BR and len(body) >= 16:
             out["br"] = str(IPv6Address(int.from_bytes(body[:16], "big")))
         elif code == OPTION_S46_RULE:
-            flags, ea_len, v4len = body[0], body[1], body[2]
+            _flags, ea_len, v4len = body[0], body[1], body[2]
             v4 = IPv4Address(int.from_bytes(body[3:7], "big"))
             v6len = body[7]
             nb = (v6len + 7) // 8

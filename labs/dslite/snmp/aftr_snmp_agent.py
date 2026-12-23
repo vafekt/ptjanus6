@@ -49,7 +49,6 @@ import re
 import socket
 import subprocess
 import sys
-import time
 
 from scapy.asn1.asn1 import ASN1_INTEGER, ASN1_OID, ASN1_STRING
 from scapy.layers.snmp import (
