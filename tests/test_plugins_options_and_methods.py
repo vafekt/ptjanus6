@@ -411,7 +411,7 @@ def test_real_subprocess_cli_end_to_end(tmp_path):
     )
     assert r_list.returncode == 0, r_list.stderr
     listed = json.loads(r_list.stdout)
-    assert listed["total"] == 57
+    assert listed["total"] == 58
 
     # 2. flat dry-run with -o artifact dir + -j
     outdir = tmp_path / "subproc_out"

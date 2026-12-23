@@ -919,6 +919,26 @@
       "caveat": "needs two CEs sharing one IPv4 behind a real MAP-T BR + a destination that reassembles on (IPv4 src, id); consequence is live-only",
       "structural_conformance": "verified-offline: source decodes to attacker PSID (RFC 7597 Sec 5.2) while fragment-id encodes the victim PSID range (RFC 7599 Sec 10.3) - tests/test_mapt_fragid_collision.py",
       "status": "stimulus-conformant-efficacy-unverified"
+    },
+    "lw4o6-port-exhaust": {
+      "mechanism": "lw4o6",
+      "vantage": "lwb4",
+      "shape": {
+        "reactive": false,
+        "active": false,
+        "undoable": false
+      },
+      "expected_reaction": "lwAFTR accepts the in-binding 4in6 flows; the subscriber's single PSID port set fills",
+      "required_layers": [
+        "IPv6",
+        "IP",
+        "TCP"
+      ],
+      "consequence": "subscriber source-port exhaustion: no free port for a new connection (RFC 7596 Sec 5.1/9)",
+      "evidence_ceiling": "not-provable-here",
+      "caveat": "needs a real lwAFTR + binding table with a genuinely small port set; exhaustion onset/denial is live-only (the Al-Azzawi & Lencse COMPJ-2025 Sec 6 benchmark)",
+      "structural_conformance": "verified-offline: 4in6 softwire to the lwAFTR with distinct inner source ports all confined to the subscriber's single PSID set (RFC 7596 Sec 5.1, RFC 7597 App. B) - tests/test_lw4o6_port_exhaust.py",
+      "status": "stimulus-only-unverified"
     }
   },
   "conformance_values": [
