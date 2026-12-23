@@ -185,6 +185,27 @@ def _target_networks(targets: "list[str]") -> list:
     return nets
 
 
+def address_in_scope(ctx: "AttackContext", addr) -> bool:
+    """True if a unicast destination ``addr`` may be probed under the ``--target`` scope.
+
+    This is the same rule :func:`packet_in_scope` applies to a frame's outer destination,
+    exposed for a module that needs to know *in advance* whether a given target address
+    will actually be put on the wire (rather than silently dropped by the send lock) - so
+    it can avoid misreading an unsent probe as a result. Returns True when the address is
+    link-scoped, unparseable, or when no usable ``--target`` scope was declared.
+    """
+    nets = _target_networks(getattr(ctx, "targets", []) or [])
+    if not nets:
+        return True
+    try:
+        ip = ipaddress.ip_address(str(addr))
+    except ValueError:
+        return True
+    if ip.is_multicast or ip.is_link_local or ip.is_unspecified or ip.is_loopback:
+        return True
+    return any(ip.version == net.version and ip in net for net in nets)
+
+
 def packet_in_scope(ctx: "AttackContext", pkt) -> bool:
     """The target-scope safety lock: may this frame be put on the wire?
 
@@ -195,16 +216,7 @@ def packet_in_scope(ctx: "AttackContext", pkt) -> bool:
     only when it falls inside one of the declared targets; otherwise it is blocked, so the
     engine never attacks a specific host the operator did not put in scope.
     """
-    nets = _target_networks(getattr(ctx, "targets", []) or [])
-    if not nets:
-        return True
     dst = _packet_dst(pkt)
     if dst is None:
         return True
-    try:
-        ip = ipaddress.ip_address(dst)
-    except ValueError:
-        return True
-    if ip.is_multicast or ip.is_link_local or ip.is_unspecified or ip.is_loopback:
-        return True
-    return any(ip.version == net.version and ip in net for net in nets)
+    return address_in_scope(ctx, dst)

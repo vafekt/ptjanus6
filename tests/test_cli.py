@@ -371,11 +371,11 @@ def test_help_description_focused_and_columns_aligned(monkeypatch, capsys):
     t_line = next(ln for ln in out.splitlines() if ln.lstrip().startswith("-t "))
     c_line = next(ln for ln in out.splitlines() if ln.lstrip().startswith("-c "))
     d_line = next(ln for ln in out.splitlines() if ln.lstrip().startswith("dhcpv6 "))
-    assert t_line.index("<module>") == c_line.index("<count>") == d_line.index("( 2)")
+    assert t_line.index("<module>") == c_line.index("<count>") == d_line.index("( 3)")
     assert (
         t_line.index("Select IPv6")
         == c_line.index("Repeats")
-        == d_line.index("dhcpv6-rogue-server")
+        == d_line.index("dhcpv6-dnr-spoof")
     )
 
 

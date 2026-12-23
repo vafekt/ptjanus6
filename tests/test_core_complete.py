@@ -290,7 +290,7 @@ def test_registry_onerror_in_category_and_coverage(monkeypatch):
 
     real = load_registry()
     nd_mods = real.in_category("nd")
-    assert len(nd_mods) == 6
+    assert len(nd_mods) == 7
     assert all(m.category == "nd" for m in nd_mods)
     cov = real.coverage()
     assert all(isinstance(r, CoverageRow) for r in cov)

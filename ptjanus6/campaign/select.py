@@ -16,31 +16,31 @@ from ptjanus6.campaign.model import Detection
 
 MECHANISM_MODULES: dict[str, tuple[str, ...]] = {
     "nd": (
-        "nd-ra-rogue", "nd-ra-flood", "nd-na-spoof",
+        "nd-ra-rogue", "nd-ra-dnr-spoof", "nd-ra-flood", "nd-na-spoof",
         "nd-redirect", "nd-dad-dos", "nd-cache-exhaust",
     ),
     "mld": ("mld-query-rogue", "mld-report-inject", "mld-done-leave"),
     "icmpv6": ("icmpv6-ptb-blackhole", "icmpv6-echo-flood", "icmpv6-node-info"),
     "exthdr": (
-        "exthdr-rh0", "exthdr-hbh-abuse", "exthdr-padn-covert",
-        "exthdr-unknown-option", "exthdr-raguard-evasion",
+        "exthdr-rh0", "exthdr-srh-inject", "exthdr-hbh-abuse", "exthdr-padn-covert",
+        "exthdr-flowlabel-covert", "exthdr-unknown-option", "exthdr-raguard-evasion",
     ),
     "frag": ("frag-atomic", "frag-overlap", "frag-tiny", "frag-flood"),
-    "dhcpv6": ("dhcpv6-rogue-server", "dhcpv6-starvation"),
+    "dhcpv6": ("dhcpv6-rogue-server", "dhcpv6-dnr-spoof", "dhcpv6-starvation"),
     "dhcpv4": ("dhcpv4-opt108-suppress",),
     "dslite": (
         "dslite-aftr-name-spoof", "dslite-b4-spoof",
         "dslite-aftr-exhaust", "dslite-softwire-frag-dos",
     ),
     "mape": ("mape-s46-spoof", "mape-port-inject", "mape-ce-exhaust", "mape-br-frag"),
-    "nat64": ("nat64-pref64-rogue", "nat64-pool-exhaust", "nat64-hairpin"),
+    "nat64": ("nat64-pref64-rogue", "nat64-pool-exhaust", "nat64-hairpin", "nat64-dns64-dnssec"),
     "xlat464": (
         "xlat464-clat-source-outside", "xlat464-clat-dad-dos", "xlat464-plat-exhaust",
     ),
     "pcp": ("pcp-third-party-probe",),
     "tunnels": (
         "tunnels-proto41-inject", "tunnels-6rd-spoof",
-        "tunnels-6rd-provision-spoof", "tunnels-loop",
+        "tunnels-6rd-provision-spoof", "tunnels-isatap-spoof", "tunnels-loop",
     ),
     "snmp": ("snmp-recon", "snmp-transition-enum", "snmp-set-abuse"),
 }

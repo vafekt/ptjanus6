@@ -300,6 +300,16 @@ def _sample_opt_args(cls, tmp_path=None) -> list[str]:
             argv.extend([flag, "02:de:ad:be:ef:01"])
         elif opt.name in ("inner-src", "inner-dst") and cls.category == "tunnels":
             argv.extend([flag, "2001:db8:99::1" if opt.name == "inner-src" else "2001:db8:99::2"])
+        elif opt.name == "resolver" and cls.category in ("dhcpv6", "nd"):
+            argv.extend([flag, "2001:db8:dead::99"])     # DNR encrypted-DNS resolver is IPv6
+        elif opt.name == "flowlabel":
+            argv.extend([flag, "0xabcde"])               # 20-bit IPv6 Flow Label (hex)
+        elif opt.name == "target4":
+            argv.extend([flag, "198.51.100.42"])         # policy-parity dual-stack IPv4 target
+        elif opt.name == "target6":
+            argv.extend([flag, "2001:db8:99::99"])       # policy-parity dual-stack IPv6 target
+        elif opt.name == "ports":
+            argv.extend([flag, "22,443"])                # policy-parity TCP port list
         elif opt.name == "dns" and cls.category == "tunnels":
             argv.extend([flag, "198.51.100.53"])
         elif opt.name in ("v4-src", "v4-dst", "inner-src", "inner-dst", "resolver",
@@ -401,7 +411,7 @@ def test_real_subprocess_cli_end_to_end(tmp_path):
     )
     assert r_list.returncode == 0, r_list.stderr
     listed = json.loads(r_list.stdout)
-    assert listed["total"] == 49
+    assert listed["total"] == 56
 
     # 2. flat dry-run with -o artifact dir + -j
     outdir = tmp_path / "subproc_out"
