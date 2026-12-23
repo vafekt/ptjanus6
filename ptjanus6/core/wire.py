@@ -326,8 +326,16 @@ OPTION_S46_PORTPARAMS = 93     # RFC 7598 Sec 4.5
 OPTION_S46_CONT_MAPE = 94      # RFC 7598 Sec 5.1
 OPTION_S46_CONT_MAPT = 95      # RFC 7598 Sec 5.2
 OPTION_S46_CONT_LW = 96        # RFC 7598 Sec 5.3
+OPTION_V6_DNR = 144            # RFC 9463 Sec 4.1 (DHCPv6 Discovery of Network Resolvers)
+DNR_RA_OPT_TYPE = 144          # RFC 9463 Sec 9.3 (IPv6 ND "Encrypted DNS Option"; a separate
+                               # registry from the DHCPv6 code above, same assigned number)
 
 S46_RULE_FLAG_FMR = 0x01       # Forwarding Mapping Rule bit (RFC 7598 Sec 4.1)
+
+# RFC 9460 Sec 14.3 SvcParamKeys used by encrypted-DNS DNR (RFC 9463 / RFC 9461).
+SVCB_KEY_ALPN = 1              # application-layer protocols: "dot", "h2", "h3", ...
+SVCB_KEY_PORT = 3              # TCP/UDP port the resolver listens on
+SVCB_KEY_DOHPATH = 7           # RFC 9461: DoH URI template
 
 
 def _tlv(code: int, body: bytes) -> bytes:
@@ -363,6 +371,72 @@ def aftr_name_option(name: str):
     rogue value here redirects the B4's softwire to an attacker-controlled AFTR."""
     from scapy.layers.dhcp6 import DHCP6OptUnknown
     return DHCP6OptUnknown(optcode=OPTION_AFTR_NAME, data=dhcp6_fqdn(name))
+
+
+def svcb_params(alpn: "list[str] | None" = None, port: int | None = None,
+                dohpath: str | None = None) -> bytes:
+    """RFC 9460 Sec 2.1 SvcParams wire form: a sequence of ``key(2) | len(2) | value`` in
+    STRICTLY ascending key order. Used by RFC 9463 DNR to describe the encrypted-DNS
+    resolver (ALPN "dot"/"h2", port, DoH URI template per RFC 9461). Returns raw bytes
+    (possibly empty)."""
+    import struct
+    params: list[tuple[int, bytes]] = []
+    if alpn:
+        # alpn value = sequence of length-prefixed (1 octet) protocol-id strings
+        body = b"".join(bytes([len(p.encode())]) + p.encode() for p in alpn)
+        params.append((SVCB_KEY_ALPN, body))
+    if port is not None:
+        params.append((SVCB_KEY_PORT, struct.pack("!H", port & 0xFFFF)))
+    if dohpath is not None:
+        params.append((SVCB_KEY_DOHPATH, dohpath.encode("utf-8")))
+    params.sort(key=lambda kv: kv[0])   # RFC 9460: keys MUST be in ascending order
+    return b"".join(struct.pack("!HH", k, len(v)) + v for k, v in params)
+
+
+def dnr_v6_option(priority: int, adn: str, addrs: "list[str] | None" = None,
+                  svcparams: bytes = b""):
+    """RFC 9463 Sec 4.1 OPTION_V6_DNR (144): advertise an encrypted-DNS resolver via
+    DHCPv6. Body: ``Service-Priority(2) | ADN-Len(2) | ADN(var) | [Addr-Len(2) |
+    IPv6-Address(es) | SvcParams]``. The trailing addresses+SvcParams block is present
+    only when ``addrs`` is given (RFC 9463 allows an ADN-only form). A forged DNR here
+    points the client at an attacker-controlled DoT/DoH resolver (encrypted-DNS MITM)."""
+    import struct
+    from ipaddress import IPv6Address
+
+    adn_wire = dhcp6_fqdn(adn)
+    body = struct.pack("!HH", priority & 0xFFFF, len(adn_wire)) + adn_wire
+    if addrs:
+        addr_bytes = b"".join(int(IPv6Address(a)).to_bytes(16, "big") for a in addrs)
+        body += struct.pack("!H", len(addr_bytes)) + addr_bytes + svcparams
+    from scapy.layers.dhcp6 import DHCP6OptUnknown
+    return DHCP6OptUnknown(optcode=OPTION_V6_DNR, data=body)
+
+
+def dnr_ra_option(priority: int, lifetime: int, adn: str, addrs: "list[str] | None" = None,
+                  svcparams: bytes = b""):
+    """RFC 9463 Sec 6.1 DNR Option for Router Advertisements (ND option Type 144, Sec 9.3).
+    Layout: ``Type(1) | Length(1, units of 8 octets incl. Type+Length) | Service-Priority(2) |
+    Lifetime(4) | ADN-Len(2) | ADN(var) | [Addr-Len(2) | IPv6-Address(es) | SvcParams-Len(2) |
+    SvcParams]`` padded with zeros to an 8-octet boundary. NOTE this differs from the DHCPv6
+    option (Sec 4.1): it carries a 32-bit Lifetime and an explicit SvcParams-Length field. In
+    ADN-only mode the Addr-Len/addresses/SvcParams-Len/SvcParams fields are omitted. A forged
+    RA DNR steers a SLAAC-only client (no DHCPv6 needed) to an attacker's encrypted resolver."""
+    import struct
+    from ipaddress import IPv6Address
+    from scapy.layers.inet6 import ICMPv6NDOptUnknown
+
+    adn_wire = dhcp6_fqdn(adn)
+    body = (struct.pack("!HIH", priority & 0xFFFF, lifetime & 0xFFFFFFFF, len(adn_wire))
+            + adn_wire)
+    if addrs:
+        addr_bytes = b"".join(int(IPv6Address(a)).to_bytes(16, "big") for a in addrs)
+        body += struct.pack("!H", len(addr_bytes)) + addr_bytes
+        body += struct.pack("!H", len(svcparams)) + svcparams
+    # Pad with zeros so Type(1) + Length(1) + body is a whole number of 8-octet units.
+    total = 2 + len(body)
+    body += b"\x00" * ((-total) % 8)
+    length_units = (2 + len(body)) // 8
+    return ICMPv6NDOptUnknown(type=DNR_RA_OPT_TYPE, len=length_units, data=body)
 
 
 def _ipv6_prefix_bytes(prefix: str, plen: int) -> bytes:

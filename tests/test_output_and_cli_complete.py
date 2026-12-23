@@ -215,7 +215,7 @@ def test_main_helpers_debug_handler_normalize_and_parse_bool(capsys):
 def test_resolve_module_token_and_extract_selectors():
     reg = load_registry()
     mods, err = cli._resolve_module_token(reg, "nd")
-    assert err is None and len(mods) == 6
+    assert err is None and len(mods) == 7
     mods2, err2 = cli._resolve_module_token(reg, "ra-rogue")
     assert err2 is None and mods2 == [RogueRA]
 
@@ -255,7 +255,7 @@ def test_cli_flat_modes_list_help_errors_and_output_dir(monkeypatch, capsys, spy
 
     # -t list and -t list -j and -t list -j -vv
     assert _run_main(monkeypatch, ["-t", "list", "-j"]) == 0
-    assert json.loads(capsys.readouterr().out)["total"] == 49
+    assert json.loads(capsys.readouterr().out)["total"] == 56
     assert _run_main(monkeypatch, ["-t", "list", "-j", "-vv"]) == 0
     out_lvv = capsys.readouterr().out
     assert "Json output" in out_lvv and "nd-ra-rogue" in out_lvv

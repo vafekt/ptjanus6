@@ -6,7 +6,7 @@ An offensive IPv6 toolkit that covers the transition layer most tools skip.
 [![CI](https://github.com/vafekt/ptjanus6/actions/workflows/ci.yml/badge.svg)](https://github.com/vafekt/ptjanus6/actions/workflows/ci.yml)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
 [![license](https://img.shields.io/badge/license-GPLv3-green)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-984%20passing-brightgreen)](tests/)
+[![tests](https://img.shields.io/badge/tests-1074%20passing-brightgreen)](tests/)
 [![impact labs](https://img.shields.io/badge/impact%20labs-7%20topologies%20%7C%2013%20suites%20passing-brightgreen)](labs/)
 
 `ptjanus6` is a penetration-testing and red-team toolkit for IPv6 and for the transition
@@ -166,7 +166,7 @@ sudo ptjanus6 campaign -i eth0 --attack --i-am-authorized --target 2001:db8::/64
 
 ---
 
-## Coverage: 49 modules, 15 categories
+## Coverage: 56 modules, 15 categories
 
 Every module cites the survey section and the governing RFC(s). Native IPv6 and
 reconnaissance come first, then the transition data, provisioning and management planes.
@@ -175,23 +175,23 @@ reconnaissance come first, then the transition data, provisioning and management
 
 | Category | Modules |
 |---|---|
-| **`nd`** (Neighbor Discovery, §2.2) | `ra-rogue`, `ra-flood`, `na-spoof`, `dad-dos`, `redirect`, `cache-exhaust` |
-| **`dhcpv6`** (§2.4) | `rogue-server`, `starvation` |
-| **`exthdr`** (extension headers, §2.3, §2.6) | `raguard-evasion`, `rh0`, `hbh-abuse`, `padn-covert`, `unknown-option` |
+| **`nd`** (Neighbor Discovery, §2.2) | `ra-rogue`, `ra-dnr-spoof` (RFC 9463 RA DNR), `ra-flood`, `na-spoof`, `dad-dos`, `redirect`, `cache-exhaust` |
+| **`dhcpv6`** (§2.4) | `rogue-server`, `dnr-spoof` (RFC 9463 encrypted-DNS), `starvation` |
+| **`exthdr`** (extension headers, §2.3, §2.6) | `raguard-evasion`, `rh0`, `srh-inject` (SRv6, RFC 8754), `hbh-abuse`, `padn-covert`, `flowlabel-covert` (RFC 6437), `unknown-option` |
 | **`frag`** (fragmentation, §2.6-2.7) | `overlap`, `tiny`, `atomic`, `flood` |
 | **`icmpv6`** (§2.1, §2.8) | `ptb-blackhole`, `echo-flood`, `node-info` |
 | **`mld`** (multicast listener discovery, §2.5) | `query-rogue`, `done-leave`, `report-inject` |
-| **`recon`** (segment recon, §2.1) | `discover`, `host-sweep`, `monitor` (passive; `--read-pcap`, `--yang-config`, `--blocked-icmp6`) |
+| **`recon`** (segment recon, §2.1) | `discover`, `host-sweep`, `monitor` (passive; `--read-pcap`, `--yang-config`, `--blocked-icmp6`), `policy-parity` (IPv4/IPv6 filtering-parity audit, Czyz NDSS'16) |
 
 ### IPv6 transition technologies: data, provisioning and management planes
 
 | Category | Modules |
 |---|---|
-| **`nat64`** (NAT64/DNS64, §3) | `pref64-rogue`, `pool-exhaust`, `hairpin` |
+| **`nat64`** (NAT64/DNS64, §3) | `pref64-rogue`, `pool-exhaust`, `hairpin`, `dns64-dnssec` (DNS64 detect + DNSSEC downgrade, RFC 6147/7050) |
 | **`dslite`** (DS-Lite B4/AFTR, §5) | `b4-spoof`, `aftr-exhaust`, `softwire-frag-dos`, `aftr-name-spoof` |
 | **`mape`** (MAP-E/MAP-T/lw4o6, §6) | `port-inject`, `ce-exhaust`, `br-frag`, `s46-spoof` |
 | **`xlat464`** (464XLAT CLAT/PLAT, §4) | `clat-dad-dos`, `plat-exhaust`, `clat-source-outside` |
-| **`tunnels`** (6in4/6to4/6rd, §7) | `proto41-inject`, `6rd-spoof`, `loop` (RFC 6324), `6rd-provision-spoof` |
+| **`tunnels`** (6in4/6to4/6rd/ISATAP, §7) | `proto41-inject`, `6rd-spoof`, `isatap-spoof` (RFC 5214 PRL), `loop` (RFC 6324), `6rd-provision-spoof` |
 | **`snmp`** (management plane, §8) | `recon`, `transition-enum` (DS-Lite/NAT/NATV2 MIBs), `set-abuse` |
 | **`dhcpv4`** (IPv6-mostly IPv4 suppression, §2.5) | `opt108-suppress` (DHCPv4 opt 108, RFC 8925) |
 | **`pcp`** (Port Control Protocol, RFC 6887) | `third-party-probe` (THIRD_PARTY carrier-NAT hijack) |

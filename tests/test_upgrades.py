@@ -119,7 +119,7 @@ def test_cli_multi_module_pcap_combines_packets_and_t_list_filters(
     rc_list = _run_main(monkeypatch, ["-t", "list", "nat64", "-j"])
     assert rc_list == 0
     listed = json.loads(capsys.readouterr().out)
-    assert listed["total"] == 3
+    assert listed["total"] == 4
     assert all(m["category"] == "nat64" for m in listed["modules"])
 
 
