@@ -107,7 +107,7 @@ def test_cli_multi_module_pcap_combines_packets_and_t_list_filters(
     pcap = tmp_path / "combined.pcap"
     rc = _run_main(
         monkeypatch,
-        ["-t", "nd-ra-rogue", "nat64-pref64-rogue", "-pcap", str(pcap), "-j"],
+        ["-t", "nd-ra-rogue", "nat64-pref64-rogue", "-dry-run", "-pcap", str(pcap), "-j"],
     )
     out = capsys.readouterr().out
     assert rc == 0

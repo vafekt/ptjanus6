@@ -1,10 +1,11 @@
-"""Adversarial safety / kill-switch audit of the ptjanus6 core engine.
+"""Adversarial kill-switch / robustness audit of the ptjanus6 core engine.
 
 These tests think like an attacker attacking *their own tool*: they try to reach a
-send in dry-run, to bypass the authorization gate through the reactive / continuous /
-undo paths, and to crash plugin discovery. No root, no real packets: ``spy_send``
-replaces every send/resolve primitive with a counter, and ``_neutralize_exit_hooks``
-(both in conftest.py) keep the kill-switch from touching process-global state.
+send in dry-run, to make the auto-undo reach the wire by any path other than the one
+spyable send primitive, and to crash plugin discovery. No root, no real packets:
+``spy_send`` replaces every send/resolve primitive with a counter, and
+``_neutralize_exit_hooks`` (both in conftest.py) keep the kill-switch from touching
+process-global state.
 
 The three defects this file originally flagged as ``xfail(strict=True)`` (registry
 discovery crashing on a plugin whose options()/__init__ raises, and ether_for silently
@@ -21,7 +22,7 @@ from ptjanus6.core import wire
 from ptjanus6.core.context import AttackContext
 from ptjanus6.core.plugin import AttackPlugin, RunMode
 from ptjanus6.core.registry import Registry, load_registry
-from ptjanus6.core.safety import AuthorizationError, KillSwitch
+from ptjanus6.core.safety import KillSwitch
 from ptjanus6.main import _resolve_mode
 from ptjanus6.plugins.nd.dad_dos import DADDenial
 from ptjanus6.plugins.nd.ra_rogue import RogueRA
@@ -53,17 +54,6 @@ class _DangerousUndoableProactive(AttackPlugin):
         return _revert
 
 
-class _DangerousProactive(AttackPlugin):
-    id = "adv-danger"
-    name = "adv-danger"
-    category = "adv"
-    dangerous = True
-
-    def build(self, ctx):
-        # a non-empty build: if the gate failed we would have had packets to send
-        return [object()]
-
-
 def _ctx(**kw):
     kw.setdefault("interface", "eth0")
     kw.setdefault("src_mac", "02:00:00:00:00:01")
@@ -72,23 +62,23 @@ def _ctx(**kw):
 
 
 # ======================================================================= Invariant 1
-# DRY-RUN IS THE DEFAULT AND SENDS ZERO PACKETS / CHANGES ZERO STATE.
+# ATTACK IS THE DEFAULT; A DRY-RUN SENDS ZERO PACKETS / CHANGES ZERO STATE.
 
-def test_dryrun_is_the_context_default_and_fail_closed():
-    """The default mode is dry-run, and only ATTACK sends. `_resolve_mode` is fail-closed:
-    a missing / false `--attack` resolves to dry-run."""
-    assert AttackContext(interface="").mode is RunMode.DRYRUN
+def test_attack_is_the_context_default_and_dryrun_is_opt_in():
+    """The default mode is attack (sends), and only --dry-run opts out. `_resolve_mode`
+    returns DRYRUN iff the --dry-run flag is set, else ATTACK."""
+    assert AttackContext(interface="").mode is RunMode.ATTACK
     assert RunMode.DRYRUN.sends_packets is False
     assert RunMode.ATTACK.sends_packets is True
-    assert _resolve_mode(types.SimpleNamespace()) is RunMode.DRYRUN            # arg absent
-    assert _resolve_mode(types.SimpleNamespace(mode_attack=False)) is RunMode.DRYRUN
-    assert _resolve_mode(types.SimpleNamespace(mode_attack=True)) is RunMode.ATTACK
+    assert _resolve_mode(types.SimpleNamespace()) is RunMode.ATTACK            # arg absent
+    assert _resolve_mode(types.SimpleNamespace(mode_dryrun=False)) is RunMode.ATTACK
+    assert _resolve_mode(types.SimpleNamespace(mode_dryrun=True)) is RunMode.DRYRUN
 
 
 def test_dryrun_dangerous_undoable_arms_nothing_and_sends_nothing(spy_send):
-    """A dangerous + undoable plugin in dry-run: no auth needed, NO undo registered, the
-    kill-switch is never armed, and zero packets reach the wire. (undo cannot send in
-    dry-run because it is never even registered.)"""
+    """A dangerous + undoable plugin in dry-run: NO undo registered, the kill-switch is
+    never armed, and zero packets reach the wire. (undo cannot send in dry-run because it
+    is never even registered.)"""
     plugin = _DangerousUndoableProactive()
     ks = KillSwitch()
     result = plugin.run(_ctx(mode=RunMode.DRYRUN, killswitch=ks))
@@ -122,50 +112,6 @@ def test_reactive_dangerous_dryrun_previews_without_sending_or_arming(spy_send):
 
 
 # ======================================================================= Invariant 2
-# ATTACK REQUIRES BOTH --i-am-authorized AND A --target SCOPE, ON EVERY PATH.
-
-def test_attack_without_authorization_raises_before_build(spy_send):
-    """Proactive dangerous attack without --i-am-authorized: run() raises BEFORE build/
-    send, even though a target scope is present."""
-    plugin = _DangerousProactive()
-    with pytest.raises(AuthorizationError):
-        plugin.run(_ctx(mode=RunMode.ATTACK, authorized=False, targets=["2001:db8::/64"]))
-    assert spy_send.total == 0
-
-
-def test_attack_without_target_scope_raises(spy_send):
-    """Proactive dangerous attack with the flag but no --target scope: still refused."""
-    plugin = _DangerousProactive()
-    with pytest.raises(AuthorizationError):
-        plugin.run(_ctx(mode=RunMode.ATTACK, authorized=True, targets=[]))
-    assert spy_send.total == 0
-
-
-def test_continuous_mode_is_still_gated(spy_send):
-    """count==0 (continuous) must not slip past the gate: an unauthorized continuous
-    attack raises at the top of run(), never reaching the unbounded send loop."""
-    plugin = _DangerousProactive()
-    with pytest.raises(AuthorizationError):
-        plugin.run(_ctx(mode=RunMode.ATTACK, authorized=False,
-                        targets=["2001:db8::/64"], count=0))
-    assert spy_send.total == 0
-
-
-def test_reactive_attack_is_gated_through_run(spy_send):
-    """The reactive path is gated by the SAME run() check: a reactive dangerous attack
-    without authorization raises before any sniff()/send, no matter the caller."""
-    with pytest.raises(AuthorizationError):
-        DADDenial().run(_ctx(mode=RunMode.ATTACK, authorized=False, targets=["2001:db8::1"]))
-    assert spy_send.total == 0
-
-
-def test_reactive_attack_requires_target_scope(spy_send):
-    with pytest.raises(AuthorizationError):
-        DADDenial().run(_ctx(mode=RunMode.ATTACK, authorized=True, targets=[]))
-    assert spy_send.total == 0
-
-
-# ======================================================================= Invariant 3
 # AUTO-UNDO: ARMED ONLY WHEN SENDING, AND REVERT CAN ONLY REACH THE WIRE VIA THE
 # ONE SPYABLE PRIMITIVE (so it can never send in dry-run, and is catchable in tests).
 
@@ -204,17 +150,18 @@ def test_no_undo_flag_disables_arming_even_when_sending(spy_send):
 
 
 # ======================================================================= Fleet-wide confirmations
-def test_every_shipped_plugin_is_gated_and_does_not_bypass_run():
-    """Safety is a property of the engine's run(): confirm NO shipped module is marked
-    non-dangerous (which would send with neither flag nor scope) and NO module overrides
-    run()/_execute/_run_reactive to sidestep the authorization gate or send loop."""
+def test_every_shipped_plugin_routes_through_the_shared_run_loop():
+    """Every module must go through the engine's one send path so the kill-switch, the
+    dry-run preview and the pcap all stay authoritative: confirm NO shipped module
+    overrides run()/_execute/_run_reactive, and every module carries the `dangerous`
+    metadata flag (it sends real, potentially disruptive traffic)."""
     reg = load_registry()
     assert reg.import_errors == []
     plugins = reg.all()
     assert len(plugins) >= 38
     for cls in plugins:
-        assert cls.dangerous is True, f"{cls.id} is not dangerous -> would send ungated"
-        assert cls.run is AttackPlugin.run, f"{cls.id} overrides run() (bypasses the gate)"
+        assert cls.dangerous is True, f"{cls.id} is not flagged dangerous"
+        assert cls.run is AttackPlugin.run, f"{cls.id} overrides run() (bypasses the engine)"
         assert cls._execute is AttackPlugin._execute, f"{cls.id} overrides _execute"
         assert cls._run_reactive is AttackPlugin._run_reactive, f"{cls.id} overrides reactive loop"
 

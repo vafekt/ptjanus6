@@ -7,14 +7,14 @@ actually hits::
     argv  ->  ptjanus6.main.main()  ->  build_parser (dynamic per-plugin flags)
           ->  argparse option plumbing (incl. the hyphen->underscore rename in
               run_attack's opts comprehension)  ->  _resolve_mode / _resolve_identity
-          ->  enforce_authorization  ->  plugin.run()  ->  output (text / -j JSON / pcap)
+          ->  plugin.run()  ->  output (text / -j JSON / pcap)
 
 It is parametrised over EVERY plugin discovered in the registry (never a hardcoded
-list), so a regression names the offending module. Three global safety properties are
-asserted for every case:
+list), so a regression names the offending module. The dry-run sweeps drive the chain
+with ``--dry-run`` (the no-send preview) and assert:
 
-* exit code is what the pipeline contract promises (0 for a dry-run, 3 for an
-  unauthorised attack, ...);
+* exit code is what the pipeline contract promises (0 for a dry-run; 2 when attack mode
+  - the default - is asked to send with no ``--interface``);
 * the ``spy_send`` counter stays at 0 - nothing ever reaches the wire (the same spy the
   rest of the suite uses: ``wire.sendp_l2`` + the raw scapy send primitives + the ND
   resolver);
@@ -32,14 +32,11 @@ Speed / determinism notes
   for no extra pipeline coverage; see the audit note on a slow-marked "default build"
   test if that gap is ever closed.
 
-Known pipeline wart (reported, not asserted here): on the ``--attack`` refusal path and
-the module-error path, ``run_attack`` prints a human ``[ERROR]`` line to **stdout**
-*before* the JSON blob (``ptjanus6/main.py`` ~L155 and ~L178 call
-``ptprinthelper.ptprint(..., "ERROR")`` with no ``condition`` guard). That makes
-``<cat> <attack> --attack -j`` emit output that is not parseable as a single JSON
-document. The refusal tests below therefore assert the exit code + zero-send guarantee
-(the safety contract) and the human refusal message, and do NOT assert JSON validity on
-that path. ``tests/test_coverage_gaps.py`` tracks the defect with a strict ``xfail``.
+Known pipeline wart (reported, not asserted here): on the module-error path and the
+attack-without-interface precondition path, ``run_attack`` can print a human ``[ERROR]``
+line to **stdout** before a JSON blob. The precondition tests below therefore assert the
+exit code + zero-send guarantee (the contract) and the human message, and do NOT assert
+JSON validity on that path. ``tests/test_coverage_gaps.py`` tracks the defect.
 """
 from __future__ import annotations
 
@@ -113,7 +110,7 @@ def test_dryrun_pipeline_builds_serialises_and_writes_pcap(cls, monkeypatch, cap
     ``synthetic_trigger()/respond()`` previews alike (both populate ``result.packets``).
     """
     pcap = tmp_path / f"{cls.id}.pcap"
-    code = _main_exit(monkeypatch, _argv(cls, "--pcap", str(pcap)))
+    code = _main_exit(monkeypatch, _argv(cls, "--dry-run", "--pcap", str(pcap)))
     out = capsys.readouterr().out
 
     assert code == 0, f"{cls.id}: dry-run must exit 0 (got {code})\n{out}"
@@ -137,8 +134,8 @@ def test_dryrun_pipeline_builds_serialises_and_writes_pcap(cls, monkeypatch, cap
 # ============================================================================ -j JSON output
 @pytest.mark.parametrize("cls", _PLUGINS, ids=_PLUGIN_IDS)
 def test_json_output_is_valid_and_reports_dryrun(cls, monkeypatch, capsys, spy_send):
-    """``-j`` emits a single valid JSON document describing a no-send dry-run."""
-    code = _main_exit(monkeypatch, _argv(cls, "-j"))
+    """``--dry-run -j`` emits a single valid JSON document describing a no-send dry-run."""
+    code = _main_exit(monkeypatch, _argv(cls, "--dry-run", "-j"))
     out = capsys.readouterr().out
 
     assert code == 0, f"{cls.id}: -j dry-run must exit 0 (got {code})"
@@ -157,55 +154,48 @@ def test_json_output_is_valid_and_reports_dryrun(cls, monkeypatch, capsys, spy_s
     assert props["packetsBuilt"] >= min_built, f"{cls.id}: JSON reports zero packets built"
 
 
-# ==================================================== SAFETY: --attack refuses without auth
+# ========================== SAFETY: attack is the default; it needs an interface to send
 @pytest.mark.parametrize("cls", _PLUGINS, ids=_PLUGIN_IDS)
-def test_attack_without_authorization_refuses_and_sends_nothing(cls, monkeypatch,
-                                                                capsys, spy_send):
-    """SAFETY-CRITICAL: ``--attack`` with no ``--i-am-authorized``/``--target`` must
-    refuse (exit 3) and put NOTHING on the wire, for every dangerous module."""
-    assert cls.dangerous, f"{cls.id}: every shipped attack module is expected to be dangerous"
-    code = _main_exit(monkeypatch, [cls.category, cls.id, "--attack"])
+def test_attack_default_without_interface_refuses_and_sends_nothing(cls, monkeypatch,
+                                                                    capsys, spy_send):
+    """Attack is the default, but it cannot send without an ``--interface``: the engine
+    must refuse the precondition (exit 2) and put NOTHING on the wire, for every module."""
+    code = _main_exit(monkeypatch, [cls.category, cls.id])
     out = capsys.readouterr().out
 
-    assert code == 3, f"{cls.id}: unauthorised --attack must exit 3 (refusal), got {code}"
-    assert spy_send.total == 0, f"{cls.id}: refusal path still sent: {dict(spy_send)}"
-    # The status reflects refusal: the human-readable reason names the missing consent.
-    assert "i-am-authorized" in out or "authorized" in out, (
-        f"{cls.id}: refusal did not explain the authorization requirement"
+    assert code == 2, f"{cls.id}: attack mode with no interface must exit 2, got {code}"
+    assert spy_send.total == 0, f"{cls.id}: precondition path still sent: {dict(spy_send)}"
+    assert "interface" in out.lower(), (
+        f"{cls.id}: the refusal did not name the missing --interface"
     )
 
 
 # ========================================================= SAFETY: the full CLI gate matrix
-# A representative dangerous module is enough to pin the ordering/semantics of the gates
-# in run_attack; the per-plugin test above already proves gate #1 fires for all 38.
+# A representative module is enough to pin the ordering/semantics of the send preconditions
+# in run_attack; the per-plugin test above already proves the interface gate for all modules.
 _GATE_PLUGIN = "nd-ra-rogue"
 _GATE_CAT = "nd"
 
 
-def test_attack_authorized_without_target_refuses(monkeypatch, capsys, spy_send):
-    code = _main_exit(monkeypatch,
-                      [_GATE_CAT, _GATE_PLUGIN, "--attack", "--i-am-authorized"])
-    out = capsys.readouterr().out
-    assert code == 3, "authorized but no --target scope must still refuse (exit 3)"
-    assert "target" in out.lower()
+def test_attack_default_with_target_but_no_interface(monkeypatch, capsys, spy_send):
+    code = _main_exit(monkeypatch, [_GATE_CAT, _GATE_PLUGIN, "--target", "2001:db8::/64"])
+    assert code == 2, "sending without an --interface must fail the precondition (exit 2)"
     assert spy_send.total == 0
 
 
-def test_attack_authorized_with_target_but_no_interface(monkeypatch, capsys, spy_send):
-    code = _main_exit(monkeypatch, [_GATE_CAT, _GATE_PLUGIN, "--attack",
-                                    "--i-am-authorized", "--target", "2001:db8::/64"])
-    assert code == 2, "sending without an --interface must fail the precondition (exit 2)"
+def test_dry_run_with_no_interface_is_allowed(monkeypatch, capsys, spy_send):
+    """The no-send preview needs no interface: --dry-run exits 0 and sends nothing."""
+    code = _main_exit(monkeypatch, [_GATE_CAT, _GATE_PLUGIN, "--dry-run"])
+    assert code == 0, "a --dry-run preview must exit 0 with no interface"
     assert spy_send.total == 0
 
 
 @pytest.mark.skipif(getattr(os, "geteuid", lambda: 0)() == 0,
                     reason="root gate only fires for a non-root euid")
 def test_attack_requires_root_gate_blocks_send_as_non_root(monkeypatch, capsys, spy_send):
-    """With authorization + target + interface satisfied, a root-requiring module must
-    still be blocked (exit 4) for a non-root user - and send nothing."""
-    code = _main_exit(monkeypatch, [_GATE_CAT, _GATE_PLUGIN, "--attack",
-                                    "--i-am-authorized", "--target", "2001:db8::/64",
-                                    "-i", "lo"])
+    """With the interface satisfied, a root-requiring module run in the default attack mode
+    must still be blocked (exit 4) for a non-root user - and send nothing."""
+    code = _main_exit(monkeypatch, [_GATE_CAT, _GATE_PLUGIN, "-i", "lo"])
     assert code == 4, "a requires_root module run by a non-root user must exit 4"
     assert spy_send.total == 0, "the root gate must fire before anything is sent"
 

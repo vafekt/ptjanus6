@@ -126,7 +126,7 @@ def test_provision_spoof_renew_and_cli_lease_false(monkeypatch, capsys):
         ("dslite-aftr-name-spoof", ["-aftr-name", "evil.aftr.test", "-lease", "false"]),
         ("mape-s46-spoof", ["-mode", "mape", "-lease", "false"]),
     ]:
-        code = _run_main(monkeypatch, ["-t", mod_id, *extra, "-vv"])
+        code = _run_main(monkeypatch, ["-t", mod_id, *extra, "-dry-run", "-vv"])
         out = capsys.readouterr().out
         assert code == 0
         assert "Option --lease" not in out or "False" in out
@@ -383,7 +383,7 @@ def test_every_plugin_custom_options_cli_dryrun_json_and_pcap(
     JSON output + pcap serialization, ensuring zero sends."""
     opt_argv = _sample_opt_args(cls, tmp_path)
     pcap = tmp_path / f"{cls.id}-custom.pcap"
-    code = _run_main(monkeypatch, ["-t", cls.id, *opt_argv, "-pcap", str(pcap), "-j"])
+    code = _run_main(monkeypatch, ["-t", cls.id, *opt_argv, "-dry-run", "-pcap", str(pcap), "-j"])
     out = capsys.readouterr().out
 
     assert code == 0, f"{cls.id} failed with custom options {opt_argv}: {out}"
@@ -403,7 +403,7 @@ def test_every_plugin_custom_options_cli_dryrun_json_and_pcap(
 # ===================================================================== real subprocess integration
 def test_real_subprocess_cli_end_to_end(tmp_path):
     """Invoke the real CLI in fresh OS child processes to verify packaging, entrypoint,
-    stdout/JSON contracts, artifact generation, and authorization refusal exit code."""
+    stdout/JSON contracts, artifact generation, and the send-precondition exit code."""
     # 1. list -j
     r_list = subprocess.run(
         [sys.executable, "-m", "ptjanus6", "list", "-j"],
@@ -422,6 +422,7 @@ def test_real_subprocess_cli_end_to_end(tmp_path):
             "-prefix", "2001:db8:cafe::/64",
             "-dns", "2001:db8:cafe::53",
             "-o", str(outdir),
+            "-dry-run",
             "-j",
         ],
         capture_output=True, text=True, check=False, timeout=20,
@@ -437,12 +438,12 @@ def test_real_subprocess_cli_end_to_end(tmp_path):
     assert (outdir / "ptjanus6-output.json").exists()
     assert len(rdpcap(str(outdir / "nd-ra-rogue.pcap"))) == 1
 
-    # 3. unauthorized --attack refuses with exit 3 and pure JSON error
+    # 3. attack is the default, but sending with no --interface refuses (exit 2, pure JSON)
     r_refuse = subprocess.run(
-        [sys.executable, "-m", "ptjanus6", "nat64", "pref64-rogue", "--attack", "-j"],
+        [sys.executable, "-m", "ptjanus6", "nat64", "pref64-rogue", "-j"],
         capture_output=True, text=True, check=False, timeout=20,
     )
-    assert r_refuse.returncode == 3
+    assert r_refuse.returncode == 2
     err_json = json.loads(r_refuse.stdout)
     assert err_json["status"] == "error"
-    assert "i-am-authorized" in err_json["message"]
+    assert "interface" in err_json["message"].lower()

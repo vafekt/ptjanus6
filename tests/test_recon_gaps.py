@@ -127,25 +127,11 @@ def test_parity_ignores_response_to_wrong_ephemeral_port():
     assert plugin.analyze(ctx, [other]) == []
 
 
-def test_parity_unprobed_family_out_of_scope_is_not_a_backdoor():
+def test_parity_both_families_probed_flags_real_backdoor():
     plugin = PolicyParityAudit()
-    # --target scope covers only IPv6; the IPv4 target is out of scope, so the engine's
-    # send lock drops every IPv4 SYN. A v6-open port must NOT be reported as a false
-    # 'IPv6 back door' - the module flags the audit as incomplete (info) instead.
-    ctx = _ctx(plugin, mode=RunMode.ATTACK, targets=["2001:db8::/64"],
-               opts=_opts(plugin, ports="22,80,443"))
-    findings = plugin.analyze(ctx, [_r6(443, "SA")])
-    assert len(findings) == 1
-    assert findings[0]["type"] == "policy-parity-incomplete"
-    assert findings[0]["severity"] == "info"
-    assert not any("back door" in f.get("title", "") for f in findings)
-
-
-def test_parity_both_families_in_scope_still_flags_real_backdoor():
-    plugin = PolicyParityAudit()
-    # scope covers both families -> normal assessment; a genuine v4-closed/v6-open gap
-    # is still reported as a high-severity back door.
-    ctx = _ctx(plugin, mode=RunMode.ATTACK, targets=["192.0.2.0/24", "2001:db8::/64"],
+    # Both families are always probed now (no scope lock); a genuine v4-closed/v6-open gap
+    # is reported as a high-severity back door.
+    ctx = _ctx(plugin, mode=RunMode.ATTACK,
                opts=_opts(plugin, ports="22,80,443"))
     findings = plugin.analyze(ctx, [_r4(443, "RA"), _r6(443, "SA")])
     gap = [f for f in findings if "443" in f.get("title", "")]

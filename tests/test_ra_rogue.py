@@ -1,14 +1,13 @@
-"""The rogue-RA reference plugin builds correct packets and respects the safety model.
+"""The rogue-RA reference plugin builds correct packets, previews in dry-run, and is
+undoable (its kill-switch withdraws the advertised route).
 
-These are byte/structure-level tests - no packets touch the wire - so they run in CI
-without root or a network.
+These are byte/structure-level tests - no packets touch the wire (``spy_send`` counts
+every send primitive) - so they run in CI without root or a network.
 """
-import pytest
 from scapy.layers.inet6 import ICMPv6ND_RA, ICMPv6NDOptPrefixInfo, ICMPv6NDOptRDNSS
 
 from ptjanus6.core.context import AttackContext
 from ptjanus6.core.plugin import RunMode
-from ptjanus6.core.safety import AuthorizationError, enforce_authorization
 from ptjanus6.plugins.nd.ra_rogue import RogueRA
 
 
@@ -52,27 +51,21 @@ def test_dryrun_sends_nothing():
     assert result.packets_built == 1
 
 
-def test_attack_mode_requires_authorization():
+def test_attack_mode_sends_and_arms_undo(spy_send):
+    """Attack is the default behaviour: run() sends the RA via the one send primitive and
+    arms the kill-switch with the withdraw (undoable), with no authorization gate."""
+    from ptjanus6.core.safety import KillSwitch
+
     plugin = RogueRA()
-    ctx = _ctx(mode=RunMode.ATTACK, authorized=False, targets=["2001:db8::/64"],
+    ks = KillSwitch()
+    ctx = _ctx(mode=RunMode.ATTACK, killswitch=ks, count=1,
                opts={o.name: o.default for o in plugin.options()})
-    with pytest.raises(AuthorizationError):
-        enforce_authorization(plugin, ctx)
-
-
-def test_attack_mode_requires_target_scope():
-    plugin = RogueRA()
-    ctx = _ctx(mode=RunMode.ATTACK, authorized=True, targets=[],
-               opts={o.name: o.default for o in plugin.options()})
-    with pytest.raises(AuthorizationError):
-        enforce_authorization(plugin, ctx)
-
-
-def test_dryrun_never_needs_authorization():
-    plugin = RogueRA()
-    ctx = _ctx(mode=RunMode.DRYRUN, authorized=False, targets=[])
-    # must not raise
-    enforce_authorization(plugin, ctx)
+    result = plugin.run(ctx)
+    assert result.packets_built == 1
+    assert result.packets_sent == 1
+    assert result.packets_blocked == 0
+    assert spy_send["sendp_l2"] == 1
+    assert len(ks._undos) == 1 and ks._armed is True
 
 
 def test_has_remediation_and_undo():

@@ -52,13 +52,13 @@ def test_unknown_top_level_command_is_an_argparse_error(monkeypatch):
 
 # ------------------------------------------------------- the -j error-path contract (now fixed)
 def test_json_mode_refusal_should_emit_pure_json(monkeypatch, capsys):
-    """FIXED: on the --attack authorization-refusal path, -j now suppresses the human
-    [ERROR] line and emits a single JSON error document (run_attack routes every refusal/
-    precondition failure through _emit_error, which guards human output with
-    condition=not args.j). The safety contract (exit 3, zero sends) is asserted in
+    """On a send-precondition refusal (attack is the default, but no --interface was given),
+    -j suppresses the human [ERROR] line and emits a single JSON error document (run_attack
+    routes every precondition failure through _emit_error, which guards human output with
+    condition=not args.j). The exit code + zero-send guarantee is asserted in
     test_integration_pipeline.py."""
-    code = _main_exit(monkeypatch, ["nd", "nd-ra-rogue", "--attack", "-j"])
+    code = _main_exit(monkeypatch, ["nd", "nd-ra-rogue", "-j"])
     out = capsys.readouterr().out
     data = json.loads(out)          # must parse as a single JSON document
     assert data["status"] == "error"
-    assert code == 3
+    assert code == 2

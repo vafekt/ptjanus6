@@ -22,8 +22,10 @@ from ptjanus6.plugins.pcp.third_party_probe import (
 
 
 def _ctx(opts=None):
+    # The no-send helper: these unit tests exercise analyze()/build() without sending,
+    # so pin dry-run (the sending path has its own _attack_ctx below).
     return AttackContext(interface="eth1", src_mac="02:00:00:00:00:01",
-                         src_ip="2001:db8:a::99", opts=dict(opts or {}))
+                         src_ip="2001:db8:a::99", mode=RunMode.DRYRUN, opts=dict(opts or {}))
 
 
 def _resp(result: int, *, opcode: int = OPCODE_MAP, version: int = PCP_VERSION) -> bytes:

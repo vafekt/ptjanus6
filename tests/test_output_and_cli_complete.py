@@ -276,13 +276,13 @@ def test_cli_flat_modes_list_help_errors_and_output_dir(monkeypatch, capsys, spy
     assert json.loads(capsys.readouterr().out)["status"] == "error"
 
     # -j -t=nd-ra-rogue (previously fell out of flat mode!)
-    assert _run_main(monkeypatch, ["-j", "-t=nd-ra-rogue"]) == 0
+    assert _run_main(monkeypatch, ["-j", "-t=nd-ra-rogue", "-dry-run"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["results"]["nodes"][0]["properties"]["id"] == "nd-ra-rogue"
 
     # -o <outdir> writes both pcap and ptjanus6-output.json
     outdir = tmp_path / "artifacts"
-    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-o", str(outdir), "-j"]) == 0
+    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-dry-run", "-o", str(outdir), "-j"]) == 0
     capsys.readouterr()
     assert (outdir / "nd-ra-rogue.pcap").exists()
     assert (outdir / "ptjanus6-output.json").exists()
@@ -309,7 +309,6 @@ def test_cli_attack_mode_end_to_end_mocked_root_and_wire(monkeypatch, capsys, tm
         [
             "-t", "nd-ra-rogue",
             "-i", "lo",
-            "-attack", "-i-am-authorized",
             "-target", "2001:db8::/64",
             "-rdnss", "2001:db8::53",
             "-c", "2",
@@ -335,7 +334,9 @@ def test_cli_attack_mode_end_to_end_mocked_root_and_wire(monkeypatch, capsys, tm
 
 def test_run_attack_keyboard_interrupt_and_io_errors(monkeypatch, capsys, tmp_path):
     parser = cli.build_parser(load_registry())
-    args = parser.parse_args(["nd", "nd-ra-rogue", "--pcap", str(tmp_path / "out.pcap")])
+    args = parser.parse_args(
+        ["nd", "nd-ra-rogue", "--dry-run", "--pcap", str(tmp_path / "out.pcap")]
+    )
 
     def _interrupt_run(self, ctx):
         raise KeyboardInterrupt
@@ -358,7 +359,7 @@ def test_run_attack_keyboard_interrupt_and_io_errors(monkeypatch, capsys, tmp_pa
     monkeypatch.setattr(pcap_out, "write_pcap", _disk_full)
     monkeypatch.setattr(cli, "get_run_dir", _cannot_mkdir)
     args2 = parser.parse_args(
-        ["nd", "nd-ra-rogue", "--pcap", "/bad/p.pcap", "-o", "/bad/dir", "-j", "-vv"]
+        ["nd", "nd-ra-rogue", "--dry-run", "--pcap", "/bad/p.pcap", "-o", "/bad/dir", "-j", "-vv"]
     )
     rc2 = cli.run_attack(args2, RogueRA, PtJsonLib())
     assert rc2 == 0

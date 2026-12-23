@@ -1,10 +1,7 @@
-"""Safety model: KillSwitch semantics, undo arming inside run() (I2), and that
-authorization is enforced *through* run() (C4), not only when called directly."""
-import pytest
-
+"""Kill-switch model: KillSwitch semantics and undo arming inside run() (I2)."""
 from ptjanus6.core.context import AttackContext
 from ptjanus6.core.plugin import AttackPlugin, RunMode
-from ptjanus6.core.safety import AuthorizationError, KillSwitch, enforce_authorization
+from ptjanus6.core.safety import KillSwitch
 
 
 # --------------------------------------------------------------------------- KillSwitch
@@ -90,56 +87,3 @@ def test_undo_not_armed_when_undo_disabled(spy_send):
                         enable_undo=False, src_mac="02:00:00:00:00:01")
     plugin.run(ctx)
     assert ks._undos == []
-
-
-# --------------------------------------------------------------------------- C4
-class _DangerousProactive(AttackPlugin):
-    id = "t-danger"
-    name = "danger"
-    category = "t"
-    dangerous = True
-
-    def build(self, ctx):
-        # If authorization were NOT enforced before this point, we would have sent.
-        return [object()]
-
-
-def test_run_enforces_authorization_before_any_send(spy_send):
-    """C4: run() itself calls enforce_authorization - an unauthorized ATTACK run raises
-    BEFORE anything is built/sent, no matter which caller invoked run()."""
-    plugin = _DangerousProactive()
-    ctx = AttackContext(interface="eth0", mode=RunMode.ATTACK, authorized=False,
-                        targets=["2001:db8::/64"], src_mac="02:00:00:00:00:01")
-    with pytest.raises(AuthorizationError):
-        plugin.run(ctx)
-    assert spy_send.total == 0
-
-
-def test_run_requires_target_scope_through_run(spy_send):
-    plugin = _DangerousProactive()
-    ctx = AttackContext(interface="eth0", mode=RunMode.ATTACK, authorized=True,
-                        targets=[], src_mac="02:00:00:00:00:01")
-    with pytest.raises(AuthorizationError):
-        plugin.run(ctx)
-    assert spy_send.total == 0
-
-
-# --------------------------------------------------------------------------- enforce matrix
-def test_enforce_authorization_dryrun_always_allowed():
-    plugin = _DangerousProactive()
-    ctx = AttackContext(interface="", mode=RunMode.DRYRUN, authorized=False, targets=[])
-    enforce_authorization(plugin, ctx)  # must not raise
-
-
-def test_enforce_authorization_non_dangerous_sends_freely():
-    class Safe(_DangerousProactive):
-        dangerous = False
-    ctx = AttackContext(interface="eth0", mode=RunMode.ATTACK, authorized=False, targets=[])
-    enforce_authorization(Safe(), ctx)  # not dangerous -> no scope/flag required
-
-
-def test_enforce_authorization_happy_path():
-    plugin = _DangerousProactive()
-    ctx = AttackContext(interface="eth0", mode=RunMode.ATTACK, authorized=True,
-                        targets=["2001:db8::/64"])
-    enforce_authorization(plugin, ctx)  # must not raise

@@ -124,24 +124,13 @@ class PolicyParityAudit(AttackPlugin):
             return None
 
     def analyze(self, ctx: AttackContext, packets: list) -> list[dict]:
-        from ptjanus6.core.safety import address_in_scope
-
         ports = self._ports(ctx)
         t4 = ctx.opt("target4", "192.0.2.80")
         t6 = ctx.opt("target6", "2001:db8::80")
         t4n = self._as_ip(t4)
         t6n = self._as_ip(t6)
-        # Under a sending run the engine's --target scope lock silently drops a probe whose
-        # destination is outside scope (safety.packet_in_scope). This module probes two
-        # destinations (target4/target6) independent of --target, so if --target covers only
-        # one family the other family's SYNs are never sent - and must NOT be read as
-        # 'filtered' (which would fabricate a false, often high-severity, parity gap). Mark a
-        # family as un-probed when its target is out of scope; offline/read-pcap analysis
-        # (no sending) is unaffected, both families are analyzed as captured.
-        probeable = {"v4": True, "v6": True}
-        if ctx.mode.sends_packets:
-            probeable["v4"] = address_in_scope(ctx, t4)
-            probeable["v6"] = address_in_scope(ctx, t6)
+        # Both families are always probed: the module sends SYNs to target4 and target6
+        # directly, so each family's reachability is measured and compared for parity.
         # the ephemeral source port we used for each service port (build() uses the
         # same enumerate order); a reply must be addressed back to exactly this port
         eph = {port: SPORT_BASE + i for i, port in enumerate(ports)}
@@ -173,29 +162,6 @@ class PolicyParityAudit(AttackPlugin):
                 state[port][fam] = verdict
 
         findings: list[dict] = []
-        # If a family could not be probed (its target was outside --target scope), we cannot
-        # compare parity; report that instead of inventing gaps against an unmeasured family.
-        if not (probeable["v4"] and probeable["v6"]):
-            names = {"v4": "IPv4", "v6": "IPv6"}
-            tgt = {"v4": t4, "v6": t6}
-            missing = ", ".join(f"{names[f]} ({tgt[f]})" for f in ("v4", "v6")
-                                if not probeable[f])
-            probed = [names[f] for f in ("v4", "v6") if probeable[f]]
-            probed_txt = f"only {probed[0]} was probed" if probed else "neither family was probed"
-            return [{
-                "type": "policy-parity-incomplete",
-                "title": "Parity not assessed: target(s) outside --target scope",
-                "severity": "info",
-                "vantage": "observable",
-                "rfc": "RFC 7123; RFC 9099 Sec 2.2",
-                "detail": (
-                    f"Outside the declared --target scope: {missing}. Those SYNs were never sent "
-                    f"(the safety lock blocked them), so {probed_txt}. A filtering-parity gap needs "
-                    "BOTH families measured from the same vantage; widen --target to cover both "
-                    "targets and re-run."
-                ),
-                "evidence": f"out of scope: {missing}",
-            }]
         for port in ports:
             v4, v6 = state[port]["v4"], state[port]["v6"]
             if v4 == v6:

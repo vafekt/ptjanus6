@@ -568,6 +568,7 @@ def test_offline_pcap_yang_policy_cli_and_text_json_output(
     # 1. recon-monitor offline pcap + yang + blocked-icmp6 JSON
     code = _run_main(monkeypatch, [
         "-t", "recon-monitor",
+        "--dry-run",
         "--read-pcap", str(pcap_path),
         "--yang-config", str(yang_path),
         "--blocked-icmp6", "2,135",
@@ -603,6 +604,7 @@ def test_offline_pcap_yang_policy_cli_and_text_json_output(
     # 2. recon-monitor config/policy audit only (no pcap) in human text mode
     code2 = _run_main(monkeypatch, [
         "-t", "recon-monitor",
+        "--dry-run",
         "--yang-config", str(yang_path),
         "--blocked-icmp6", "2",
     ])
@@ -616,6 +618,7 @@ def test_offline_pcap_yang_policy_cli_and_text_json_output(
     # 3. recon-discover offline pcap JSON
     code3 = _run_main(monkeypatch, [
         "-t", "recon-discover",
+        "--dry-run",
         "--read-pcap", str(pcap_path),
         "-j",
     ])

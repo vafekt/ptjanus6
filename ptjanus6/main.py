@@ -6,8 +6,8 @@ and single-dash flags like ``-prefix``, ``-dns``, ``-rpref``, ``-chl``, ``-smac`
 ``-d``, ``-period``, ``-vv``, ``-vvv``, ``-less``, ``-target``, ``-ts``) and the original
 subcommand tree (``ptjanus6 nd ra-rogue ...``).
 
-The default run mode is ``dry-run`` (zero packets on the wire); sending requires
-``--attack`` plus ``--i-am-authorized`` and a ``--target`` scope.
+The default run mode is ``attack`` (packets go on the wire); pass ``--dry-run`` for a
+safe, no-send preview that builds packets without sending them.
 """
 from __future__ import annotations
 
@@ -36,11 +36,7 @@ from ptjanus6.core import wire  # noqa: E402
 from ptjanus6.core.context import AttackContext  # noqa: E402
 from ptjanus6.core.plugin import AttackPlugin, RunMode  # noqa: E402
 from ptjanus6.core.registry import load_registry  # noqa: E402
-from ptjanus6.core.safety import (  # noqa: E402
-    AuthorizationError,
-    enforce_authorization,
-    lab_banner,
-)
+from ptjanus6.core.safety import lab_banner  # noqa: E402
 from ptjanus6.output import json as json_out  # noqa: E402
 from ptjanus6.output import pcap as pcap_out  # noqa: E402
 from ptjanus6.output import report as report_out  # noqa: E402
@@ -67,8 +63,7 @@ _SINGLE_DASH_COMMON = {
     "pcap": "--pcap",
     "verify-window": "--verify-window",
     "report": "--report",
-    "attack": "--attack",
-    "i-am-authorized": "--i-am-authorized",
+    "dry-run": "--dry-run",
     "no-undo": "--no-undo",
     "json": "--json",
     "ts": "--ts",
@@ -157,13 +152,11 @@ def _add_common(sp: argparse.ArgumentParser) -> None:
     sp.add_argument("-i", "--interface", help="network interface to use")
     sp.add_argument("--target", dest="target", nargs="+", action="append", default=[],
                     metavar="SCOPE",
-                    help="authorised scope you assert for this engagement (prefix/address), "
-                         "required to send and recorded with the run; repeatable / space-separated")
-    sp.add_argument("--attack", dest="mode_attack", action="store_true",
-                    help="send the real attack (needs --i-am-authorized + --target); "
-                         "without this, runs a safe no-send dry-run")
-    sp.add_argument("--i-am-authorized", dest="authorized", action="store_true",
-                    help="confirm you are authorised to test this network")
+                    help="target scope (prefix/address) to aim at and record with the run; "
+                         "repeatable / space-separated")
+    sp.add_argument("--dry-run", dest="mode_dryrun", action="store_true",
+                    help="no-send preview: build packets but put nothing on the wire "
+                         "(default is to send the real attack)")
     sp.add_argument("-c", "--count", type=int, default=1,
                     help="repeats / triggers to answer; 0 = continuous (default 1)")
     sp.add_argument("--rate", type=float, default=0.0,
@@ -283,7 +276,7 @@ def build_parser(registry) -> argparse.ArgumentParser:
 
 
 def _resolve_mode(args) -> RunMode:
-    return RunMode.ATTACK if getattr(args, "mode_attack", False) else RunMode.DRYRUN
+    return RunMode.DRYRUN if getattr(args, "mode_dryrun", False) else RunMode.ATTACK
 
 
 def _artifact_path(args, default_name: str) -> str | None:
@@ -405,7 +398,6 @@ def run_attack(
         src_mac=smac,
         src_ip=sip,
         targets=targets,
-        authorized=args.authorized,
         count=args.count,
         rate=rate,
         period=period,
@@ -426,12 +418,6 @@ def run_attack(
     )
     _resolve_identity(ctx, warnings=warnings if verbose else None)
 
-    # Authorization is the primary gate - checked before operational preconditions.
-    try:
-        enforce_authorization(plugin, ctx)
-    except AuthorizationError as exc:
-        return _emit_error(args, ptjsonlib, str(exc), 3)
-
     if args.interface:
         iface_ok, avail = wire.validate_interface(args.interface)
         if not iface_ok:
@@ -447,7 +433,7 @@ def run_attack(
         if plugin.requires_root and hasattr(os, "geteuid") and os.geteuid() != 0:
             return _emit_error(args, ptjsonlib,
                                f"module '{plugin.id}' needs root to send packets "
-                               "(run with sudo), or drop --attack for a dry-run", 4)
+                               "(run with sudo), or pass --dry-run for a no-send preview", 4)
         if wire.interface_is_up(args.interface) is False:
             warnings.append(f"Interface '{args.interface}' appears DOWN")
         lab_banner(plugin, ctx, condition=human_out)
@@ -588,7 +574,7 @@ def run_campaign_command(args, ptjsonlib: PtJsonLib) -> int:
 
     ctx = AttackContext(
         interface=args.interface or "", mode=mode, src_mac=smac, src_ip=sip,
-        targets=targets, authorized=args.authorized, count=args.count,
+        targets=targets, count=args.count,
         rate=float(getattr(args, "rate", 0.0) or 0.0),
         period=float(getattr(args, "period", 0.0) or 0.0),
         timeout=args.timeout, verify_window=float(getattr(args, "verify_window", 0.0) or 0.0),
@@ -610,8 +596,8 @@ def run_campaign_command(args, ptjsonlib: PtJsonLib) -> int:
         if hasattr(os, "geteuid") and os.geteuid() != 0:
             return _emit_error(
                 args, ptjsonlib,
-                "campaign needs root to send packets (run with sudo), or drop --attack "
-                "for a safe, no-send dry-run", 4
+                "campaign needs root to send packets (run with sudo), or pass --dry-run "
+                "for a safe, no-send preview", 4
             )
 
     recon_ids = tuple(getattr(args, "recon_ids", None) or DEFAULT_RECON_IDS)

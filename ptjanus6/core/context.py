@@ -19,7 +19,7 @@ class AttackContext:
     """
 
     interface: str
-    mode: RunMode = RunMode.DRYRUN
+    mode: RunMode = RunMode.ATTACK
 
     # source identity (resolved once by the runner from the interface; always set)
     src_mac: str | None = None

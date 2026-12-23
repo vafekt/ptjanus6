@@ -38,9 +38,11 @@ def test_short_name_and_alias_resolution(name):
 
 def test_dryrun_parses_without_interface():
     parser = build_parser(load_registry())
-    args = parser.parse_args(["nd", "nd-ra-rogue"])  # no -i, no --attack
+    args = parser.parse_args(["nd", "nd-ra-rogue", "--dry-run"])  # no -i
     assert args.interface is None
-    assert args.mode_attack is False
+    assert args.mode_dryrun is True
+    # attack is the default: without --dry-run the flag resolves False
+    assert parser.parse_args(["nd", "nd-ra-rogue"]).mode_dryrun is False
 
 
 # =========================================================================== alias collisions (I4)
@@ -129,19 +131,19 @@ def _parse(argv):
 
 
 def test_run_attack_dryrun_without_interface_sends_nothing(spy_send):
-    """I6: dry-run works with no interface and puts nothing on the wire."""
-    args = _parse(["nd", "nd-ra-rogue"])
+    """I6: a --dry-run preview works with no interface and puts nothing on the wire."""
+    args = _parse(["nd", "nd-ra-rogue", "--dry-run"])
     rc = run_attack(args, args._plugin_cls, PtJsonLib())
     assert rc == 0
     assert spy_send.total == 0
 
 
-def test_run_attack_authorization_checked_before_interface(spy_send):
-    """I6/C4: --attack without --i-am-authorized is rejected (rc 3) BEFORE the missing
-    -interface precondition (rc 2) is ever reached, and nothing is sent."""
-    args = _parse(["nd", "nd-ra-rogue", "--attack"])  # authorized=False, no -i
+def test_run_attack_default_attack_without_interface_refuses(spy_send):
+    """I6: attack is the default, but sending needs an --interface: the precondition
+    refuses (rc 2) before anything is built or sent."""
+    args = _parse(["nd", "nd-ra-rogue"])  # attack by default, no -i
     rc = run_attack(args, args._plugin_cls, PtJsonLib())
-    assert rc == 3
+    assert rc == 2
     assert spy_send.total == 0
 
 
@@ -157,7 +159,7 @@ def test_run_attack_handles_module_error_cleanly(monkeypatch, spy_send):
             raise RuntimeError("kaboom")
 
     parser = build_parser(_FakeRegistry({"t": [Boom]}))
-    args = parser.parse_args(["t", "t-boom"])
+    args = parser.parse_args(["t", "t-boom", "--dry-run"])
     ptjson = PtJsonLib()
     rc = run_attack(args, args._plugin_cls, ptjson)
     assert rc == 1
@@ -165,7 +167,7 @@ def test_run_attack_handles_module_error_cleanly(monkeypatch, spy_send):
 
 
 def test_run_attack_json_mode_emits_json(monkeypatch, capsys, spy_send):
-    args = _parse(["nd", "nd-ra-rogue", "-j"])
+    args = _parse(["nd", "nd-ra-rogue", "--dry-run", "-j"])
     rc = run_attack(args, args._plugin_cls, PtJsonLib())
     assert rc == 0
     out = capsys.readouterr().out
@@ -223,6 +225,7 @@ def test_flat_t_invocation_with_single_dash_penterep_flags(monkeypatch, capsys, 
         "-period", "0.5",
         "-6",
         "-target", "2001:db8:99::/64", "fe80::/64",
+        "-dry-run",
         "-vv",
     ])
     out = capsys.readouterr().out
@@ -239,7 +242,7 @@ def test_flat_t_invocation_with_single_dash_penterep_flags(monkeypatch, capsys, 
 
 
 def test_multi_module_flat_t_emits_single_json_with_both_modules(monkeypatch, capsys, spy_send):
-    code = _run_main(monkeypatch, ["-t", "nd-ra-rogue", "dslite-b4-spoof", "-j"])
+    code = _run_main(monkeypatch, ["-t", "nd-ra-rogue", "dslite-b4-spoof", "-dry-run", "-j"])
     out = capsys.readouterr().out
     assert code == 0
     assert spy_send.total == 0
@@ -302,13 +305,13 @@ def test_vv_and_less_conflict_exits_2(monkeypatch, capsys, spy_send):
 
 
 def test_less_and_j_vv_output_modes(monkeypatch, capsys, spy_send):
-    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-less"]) == 0
+    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-dry-run", "-less"]) == 0
     less_out = capsys.readouterr().out
     assert "Information about inserted parameters" not in less_out
     assert "Remediation" not in less_out
     assert "dry-run:" in less_out
 
-    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-j", "-vv"]) == 0
+    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-dry-run", "-j", "-vv"]) == 0
     jvv_out = capsys.readouterr().out
     assert "Information about inserted parameters" in jvv_out
     assert "Json output" in jvv_out
@@ -318,7 +321,7 @@ def test_less_and_j_vv_output_modes(monkeypatch, capsys, spy_send):
 
 def test_v023_vvv_j_less_ipv6_default_and_chl_alias(monkeypatch, capsys, spy_send):
     # -vvv alias enables chatty DEBUG diagnostics
-    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-vvv"]) == 0
+    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-dry-run", "-vvv"]) == 0
     vvv_out = capsys.readouterr().out
     assert "Chatty DEBUG diagnostics enabled (-vv)" in vvv_out
     assert "IPv6-only mode" in vvv_out
@@ -326,7 +329,7 @@ def test_v023_vvv_j_less_ipv6_default_and_chl_alias(monkeypatch, capsys, spy_sen
     assert "Time running" in vvv_out
 
     # -j -less emits minimal terminal output + Json output + valid JSON
-    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-j", "-less"]) == 0
+    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-dry-run", "-j", "-less"]) == 0
     jless_out = capsys.readouterr().out
     assert "dry-run:" in jless_out
     assert "Information about inserted parameters" not in jless_out
@@ -334,13 +337,13 @@ def test_v023_vvv_j_less_ipv6_default_and_chl_alias(monkeypatch, capsys, spy_sen
     assert '"ipMode": "IPv6"' in jless_out
 
     # -4 and -4 -6 IP mode reporting
-    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-4", "-j"]) == 0
+    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-dry-run", "-4", "-j"]) == 0
     assert json.loads(capsys.readouterr().out)["results"]["properties"]["ipMode"] == "IPv4"
-    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-4", "-6", "-j"]) == 0
+    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-dry-run", "-4", "-6", "-j"]) == 0
     assert json.loads(capsys.readouterr().out)["results"]["properties"]["ipMode"] == "IPv4+IPv6"
 
     # -chl maps to --hoplimit on tunnels-loop
-    assert _run_main(monkeypatch, ["-t", "tunnels-loop", "-chl", "4", "-vv"]) == 0
+    assert _run_main(monkeypatch, ["-t", "tunnels-loop", "-dry-run", "-chl", "4", "-vv"]) == 0
     chl_out = capsys.readouterr().out
     assert re.search(r"Option --hoplimit:\s+4", chl_out)
     assert spy_send.total == 0
@@ -380,7 +383,7 @@ def test_help_description_focused_and_columns_aligned(monkeypatch, capsys):
 
 
 def test_parameter_info_values_start_at_aligned_column(monkeypatch, capsys, spy_send):
-    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-vv"]) == 0
+    assert _run_main(monkeypatch, ["-t", "nd-ra-rogue", "-dry-run", "-vv"]) == 0
     out = capsys.readouterr().out
     info_section = out.split("Information about inserted parameters")[1].split("nd-ra-rogue")[0]
     value_cols = {

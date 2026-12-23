@@ -1,8 +1,8 @@
 """Campaign C4: the ``ptjanus6 campaign`` subcommand wiring.
 
-Drives the real CLI (parse -> dispatch -> run_campaign -> summary / report / JSON) in
-dry-run, so nothing is sent (``spy_send``). Detection/selection logic itself is covered
-by the campaign unit tests; here we check the command is wired correctly and stays safe.
+Drives the real CLI (parse -> dispatch -> run_campaign -> summary / report / JSON) with
+``--dry-run``, so nothing is sent (``spy_send``). Detection/selection logic itself is
+covered by the campaign unit tests; here we check the command is wired correctly.
 """
 from __future__ import annotations
 
@@ -26,13 +26,13 @@ def _parse(argv):
 def test_campaign_parser_builds():
     args = _parse(["campaign", "-i", "eth0"])
     assert args.command == "campaign"
-    assert args.mode_attack is False                 # dry-run by default
+    assert args.mode_dryrun is False                 # attack by default; --dry-run opts out
 
 
 def test_campaign_dryrun_runs_and_sends_nothing(monkeypatch, capsys, spy_send):
     import sys
 
-    monkeypatch.setattr(sys, "argv", ["ptjanus6", "campaign"])
+    monkeypatch.setattr(sys, "argv", ["ptjanus6", "campaign", "--dry-run"])
     with pytest.raises(SystemExit) as exc:
         main()
     assert exc.value.code == 0
@@ -45,7 +45,7 @@ def test_campaign_dryrun_runs_and_sends_nothing(monkeypatch, capsys, spy_send):
 def test_campaign_json_is_valid(monkeypatch, capsys, spy_send):
     import sys
 
-    monkeypatch.setattr(sys, "argv", ["ptjanus6", "campaign", "-j"])
+    monkeypatch.setattr(sys, "argv", ["ptjanus6", "campaign", "--dry-run", "-j"])
     with pytest.raises(SystemExit) as exc:
         main()
     assert exc.value.code == 0
@@ -59,7 +59,7 @@ def test_campaign_json_is_valid(monkeypatch, capsys, spy_send):
 def test_campaign_writes_report(monkeypatch, capsys, tmp_path, spy_send):
     import sys
 
-    monkeypatch.setattr(sys, "argv", ["ptjanus6", "campaign", "-o", str(tmp_path)])
+    monkeypatch.setattr(sys, "argv", ["ptjanus6", "campaign", "--dry-run", "-o", str(tmp_path)])
     with pytest.raises(SystemExit) as exc:
         main()
     assert exc.value.code == 0
@@ -70,7 +70,8 @@ def test_campaign_writes_report(monkeypatch, capsys, tmp_path, spy_send):
 
 
 def test_campaign_attack_without_interface_is_refused(spy_send):
-    args = _parse(["campaign", "--attack", "--i-am-authorized", "--target", "2001:db8::/64"])
+    # Attack is the default: running a campaign with no --interface must refuse (exit 2).
+    args = _parse(["campaign", "--target", "2001:db8::/64"])
     rc = run_campaign_command(args, PtJsonLib())
     assert rc == 2                                    # interface required to send
     assert spy_send.total == 0

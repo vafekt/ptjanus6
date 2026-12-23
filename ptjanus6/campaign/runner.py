@@ -2,14 +2,14 @@
 
 ``run_campaign`` runs the recon phase, detects the mechanisms present, selects the
 modules those mechanisms unlock, and runs each selected module through the ordinary
-:meth:`AttackPlugin.run` - so every safety property already proven for a single module
-(dry-run default, authorization gate, the target-scope send lock, the verify phase)
-holds for a campaign unchanged. The runner adds orchestration, not a second wire path.
+:meth:`AttackPlugin.run` - so every property already proven for a single module
+(the kill-switch undo, the verify phase) holds for a campaign unchanged. The runner adds
+orchestration, not a second wire path.
 
-A dry-run campaign previews every selected module and sends nothing; an attack-mode
-campaign runs them for real, each still gated by ``enforce_authorization`` and the scope
-lock. Recon that finds nothing (a dry-run with no capture to analyse) simply yields no
-detections and says so - the campaign degrades honestly rather than inventing targets.
+An attack-mode campaign runs the selected modules for real; a dry-run campaign previews
+every selected module and sends nothing. Recon that finds nothing (a dry-run with no
+capture to analyse) simply yields no detections and says so - the campaign degrades
+honestly rather than inventing targets.
 """
 from __future__ import annotations
 
@@ -143,7 +143,7 @@ def run_campaign(
 
     if not recon_findings:
         notes.append(
-            "no recon findings: run with --attack to probe live, or supply a capture, so "
+            "no recon findings: run live (omit --dry-run) to probe, or supply a capture, so "
             "the campaign can detect mechanisms rather than assume them"
         )
 

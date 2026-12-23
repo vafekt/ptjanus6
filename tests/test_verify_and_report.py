@@ -210,7 +210,7 @@ def test_cli_exposes_verify_window_and_report():
 
     parser = build_parser(load_registry())
     ns = parser.parse_args([
-        "dslite", "aftr-name-spoof", "-i", "eth1", "--attack", "--i-am-authorized",
+        "dslite", "aftr-name-spoof", "-i", "eth1",
         "--target", "2001:db8::/32", "--verify-window", "2", "--report", "md",
     ])
     assert ns.verify_window == 2.0

@@ -469,11 +469,10 @@ def get_help(registry=None) -> list:
     opt_rows: list[tuple[str, str, str]] = [
         ("-t", "<module> ...", "Select IPv6 / transition module(s) or category"),
         ("-ts", "<filter> ...", "Select or filter modules by id, category, or alias"),
-        ("-i", "<interface>", "Network interface (required for -attack; optional dry-run)"),
+        ("-i", "<interface>", "Network interface (required to send; optional with -dry-run)"),
         ("-j", "", "Output in JSON format (pure JSON alone; combined with -vv/-less)"),
-        ("-target", "<scope> ...", "Authorised target scope (prefix/addr), required to send"),
-        ("-attack", "", "Send real packets (needs -i-am-authorized + -target; else dry-run)"),
-        ("-i-am-authorized", "", "Confirm you are authorised to test this network"),
+        ("-target", "<scope> ...", "Target scope (prefix/addr) to aim at and record"),
+        ("-dry-run", "", "No-send preview: build packets but send nothing (default: send)"),
         ("-vv / -vvv", "", "Full details, packet preview, and DEBUG diagnostics"),
         ("-less", "", "Minimum details (suppress parameter info, tables & remediation)"),
         ("-4", "", "Only IPv4 scope/display indicator"),
@@ -520,16 +519,14 @@ def get_help(registry=None) -> list:
         ["   ptjanus6 list"],
         ["   ptjanus6 list -ts dslite nat64 -j"],
         [""],
-        ["Safe dry-run (default, sends 0 packets):"],
-        ["   ptjanus6 -t nd-ra-rogue -prefix 2001:db8::/64 -dns 2001:db8::53 -vv"],
-        ["   ptjanus6 -t nd-ra-rogue -j -less"],
-        ["   ptjanus6 nd ra-rogue --prefix 2001:db8::/64 --rdnss 2001:db8::53 --pcap ra.pcap"],
+        ["No-send preview (-dry-run, sends 0 packets):"],
+        ["   ptjanus6 -t nd-ra-rogue -prefix 2001:db8::/64 -dns 2001:db8::53 -dry-run -vv"],
+        ["   ptjanus6 -t nd-ra-rogue -dry-run -j -less"],
+        ["   ptjanus6 nd ra-rogue --prefix 2001:db8::/64 --rdnss 2001:db8::53 --dry-run --pcap ra.pcap"],
         [""],
-        ["Authorized live test:"],
-        ["   sudo ptjanus6 -t nd-ra-rogue -i eth0 -attack -i-am-authorized "
-         "-target 2001:db8::/64 -d 5"],
-        ["   sudo ptjanus6 -t dslite-b4-spoof -i eth0 -attack -i-am-authorized "
-         "-target 2001:db8:a::1 -j"],
+        ["Live test (default, sends real packets):"],
+        ["   sudo ptjanus6 -t nd-ra-rogue -i eth0 -target 2001:db8::/64 -d 5"],
+        ["   sudo ptjanus6 -t dslite-b4-spoof -i eth0 -target 2001:db8:a::1 -j"],
     ]})
     return sections
 
@@ -550,9 +547,9 @@ def get_module_help(plugin: AttackPlugin) -> list:
         mod_rows.append(("(none)", "", "This module has no module-specific options."))
 
     gen_rows: list[tuple[str, str, str]] = [
-        ("-i", "<interface>", "Network interface (required with -attack)"),
-        ("-target", "<scope>", "Authorised target scope (required with -attack)"),
-        ("-attack -i-am-authorized", "", "Enable live packet sending (default is dry-run)"),
+        ("-i", "<interface>", "Network interface (required to send)"),
+        ("-target", "<scope>", "Target scope to aim at and record"),
+        ("-dry-run", "", "No-send preview: build packets but send nothing (default: send)"),
         ("-smac / -sip", "<mac>/<ip>", "Override source MAC / IP"),
         ("-c / -d / -rate / -period", "<val>",
          "Count, duration/timeout, rate (pps), or period (s)"),

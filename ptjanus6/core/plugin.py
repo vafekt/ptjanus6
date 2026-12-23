@@ -9,10 +9,10 @@ served first-class by the engine so authors write intent, not plumbing:
   :meth:`respond` (reply to each captured trigger). The engine owns the receive loop.
   Provide :meth:`synthetic_trigger` so a dry-run can still preview + pcap the replies.
 
-Safety is a property of the contract, not of the CLI: :meth:`run` itself enforces
-authorization and arms the kill-switch before anything touches the wire, so any
-caller (CLI, library, batch runner, test) is held to the same rule. The default mode
-is ``dry-run`` - build/preview packets, send nothing.
+Reversibility is a property of the contract, not of the CLI: :meth:`run` itself arms the
+kill-switch before anything touches the wire, so any caller (CLI, library, batch runner,
+test) gets the same undo guarantee. The default mode is ``attack`` - build and send; pass
+a ``dry-run`` context (``--dry-run`` on the CLI) to build/preview packets and send nothing.
 
 ``__init__`` and :meth:`options` MUST be pure and cheap (no I/O, no interface access):
 the registry instantiates every plugin to build the CLI and coverage matrix.
@@ -89,7 +89,7 @@ class AttackPlugin(ABC):
     # --- behaviour flags ---
     reactive: bool = False           # sniff-and-respond instead of build-and-send
     active: bool = False             # send probes AND collect/analyse replies (recon/scan)
-    dangerous: bool = True           # sending requires --i-am-authorized
+    dangerous: bool = True           # sends real, potentially disruptive traffic (metadata)
     requires_root: bool = True       # needs raw/L2 socket to send
     undoable: bool = False           # registers an undo with the kill-switch
 
@@ -169,7 +169,7 @@ class AttackPlugin(ABC):
 
     # Option names a plugin must not reuse: they collide with the common CLI flags.
     RESERVED_OPTION_NAMES = frozenset({
-        "interface", "target", "attack", "i-am-authorized", "authorized", "count",
+        "interface", "target", "dry-run", "count",
         "rate", "period", "timeout", "d", "duration", "no-undo", "output", "pcap",
         "j", "json", "v", "vv", "vvv", "verbose", "less", "4", "6", "t", "ts",
         "smac", "sip", "chl",
@@ -206,12 +206,10 @@ class AttackPlugin(ABC):
     def run(self, ctx: "AttackContext") -> AttackResult:
         """Mode-aware orchestration shared by every plugin and every caller.
 
-        Enforces authorization and arms the kill-switch *before* anything is sent, so
-        "safe by default" is a property of the engine, not of one CLI handler.
+        Arms the kill-switch *before* anything is sent, so the undo guarantee is a
+        property of the engine, not of one CLI handler. Attack mode sends; a dry-run
+        context builds/previews and sends nothing.
         """
-        from ptjanus6.core.safety import enforce_authorization
-
-        enforce_authorization(self, ctx)  # defense in depth: holds non-CLI callers too
         result = AttackResult(plugin_id=self.id, mode=ctx.mode)
 
         if ctx.mode.sends_packets and ctx.enable_undo and self.undoable:
@@ -269,8 +267,8 @@ class AttackPlugin(ABC):
                 )
                 return result
             result.notes.append(
-                "active recon module: run with --attack to send probes and collect live "
-                f"replies ({len(probes)} probe(s) previewed; nothing sent)"
+                "active recon module: run live (omit --dry-run) to send probes and collect "
+                f"live replies ({len(probes)} probe(s) previewed; nothing sent)"
             )
             return result
 
@@ -350,19 +348,13 @@ class AttackPlugin(ABC):
             f"over ~{window:g}s"
         )
 
-    # --- single wire choke point with the target-scope safety lock
+    # --- single wire choke point
     def _emit(self, ctx: "AttackContext", pkt, result: AttackResult) -> bool:
-        """Put one frame on the wire through the single send primitive, after the
-        target-scope safety lock. A frame aimed at a specific host outside the declared
-        --target scope is blocked (never sent) and counted, so the engine cannot reach a
-        host the operator did not authorize. Returns True iff the frame was actually sent.
+        """Put one frame on the wire through the single send primitive. In attack mode
+        every built frame is sent unconditionally. Returns True iff the frame was sent.
         """
-        from ptjanus6.core.safety import packet_in_scope
         from ptjanus6.core.wire import sendp_l2
 
-        if not packet_in_scope(ctx, pkt):
-            result.packets_blocked += 1
-            return False
         sendp_l2(pkt, ctx.interface, verbose=ctx.verbose)
         return True
 

@@ -98,7 +98,7 @@ def test_pcap_written_from_single_build(spy_send, tmp_path):
     _CountedBuild.builds = 0
     path = str(tmp_path / "counted.pcap")
     parser = build_parser(_FakeRegistry({"t": [_CountedBuild]}))
-    args = parser.parse_args(["t", "t-counted", "--pcap", path])
+    args = parser.parse_args(["t", "t-counted", "--dry-run", "--pcap", path])
 
     rc = run_attack(args, args._plugin_cls, PtJsonLib())
 

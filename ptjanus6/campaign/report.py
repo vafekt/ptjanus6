@@ -92,7 +92,7 @@ def render_campaign_markdown(result: CampaignResult, *, generated_at: str | None
             out.append(f"| {det.name} | {det.confidence} | {reasons} |")
     else:
         out.append("_No mechanism detected from recon "
-                   "(run live with --attack, or supply a capture)._")
+                   "(run live without --dry-run, or supply a capture)._")
     out.append("")
 
     if result.assets:
@@ -363,7 +363,7 @@ def render_campaign_html(result: CampaignResult, *, generated_at: str | None = N
             )
     else:
         p.append("<p class='note'>No mechanism detected from recon "
-                 "(run live with <code>--attack</code>, or supply a capture).</p>")
+                 "(run live without <code>--dry-run</code>, or supply a capture).</p>")
 
     # --- assets
     if result.assets:
@@ -424,10 +424,10 @@ def render_campaign_html(result: CampaignResult, *, generated_at: str | None = N
         p.append("<p class='note'>No rated findings in this run.</p>")
 
     p.append(
-        "<div class='safety'>Safety: the campaign defaults to a no-send dry-run and "
-        "reuses the engine's authorization gate and target-scope send lock. Sending "
-        "requires <code>--attack</code> with <code>--i-am-authorized</code> and a "
-        "<code>--target</code> scope.</div>"
+        "<div class='safety'>Reversibility: the campaign reuses the engine's kill-switch, "
+        "so injected state (rogue routes, poisoned caches, forwarding changes) is reverted "
+        "on exit or interrupt. Pass <code>--dry-run</code> for a no-send preview that builds "
+        "packets without putting them on the wire.</div>"
     )
     p.append("</div></body></html>")
     return "".join(p)
