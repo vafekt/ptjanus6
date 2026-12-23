@@ -23,6 +23,12 @@ ptjanus6 is verified at two layers:
 > back. It does not assert victim-internal effects it cannot see, and does not claim 100%
 > where the vantage does not support it.
 
+**Design & methodology.** The rationale, RFC mapping and target architecture for this
+testbed are in [`SPEC.md`](SPEC.md); the end-to-end exploitability-measurement protocol
+(per-trial procedure, metrics, data schema, honesty rules) is in [`CAMPAIGN.md`](CAMPAIGN.md).
+The containerlab topologies below are the concrete realization; a full multi-mechanism
+measurement run additionally needs a root-capable host.
+
 ## Requirements
 - Docker, and [containerlab](https://containerlab.dev) (`bash -c "$(curl -sL https://get.containerlab.dev)"`).
 - The lab image: `docker build -t ptjanus6-lab:latest labs/image`.
