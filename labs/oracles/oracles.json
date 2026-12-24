@@ -195,8 +195,8 @@
         "ICMPv6NDOptSrcLLAddr"
       ],
       "consequence": "rogue RA slips past a stateless RA-Guard (one of RFC 7113's technique families)",
-      "evidence_ceiling": "not-provable-here",
-      "caveat": "needs an RA-Guard middlebox; efficacy is the differential vs a plain RA, live-only",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "Naive stateless RA-Guard (RFC 6105) modelled in labs/raguard/raguard.py: drops a frame only when IPv6 base Next-Header=58 and ICMPv6 type=134 (fixed-offset, no header-chain walk). A plain rogue RA is dropped; an RA hidden behind a Destination Options header (base NH=60) is NOT dropped (reaction) and crosses to the protected segment (consequence, seen on the victim link) -> the guard is defeated. Host adoption is then OS-dependent: a modern Linux host independently rejects extension-header ND (RFC 6980), so no route hijack occurs on this victim; a host that accepts it would be hijacked. A chain-walking / fail-closed guard (RFC 7113) blocks it.",
       "structural_conformance": "verified-offline: RFC 7113 Sec 2 evasion shape (base Next-Header is an EH, or RA absent from first fragment) - tests/test_raguard_evasion_matrix.py",
       "status": "stimulus-conformant-efficacy-unverified"
     },

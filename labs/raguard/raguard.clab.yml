@@ -1,0 +1,35 @@
+name: ptjanus6-raguard
+# RA-Guard testbed. The guard is a userspace naive stateless RA-Guard (raguard.py) bridging
+# the attacker side (eth1) to the host side (eth2). A plain rogue RA is dropped; an RA hidden
+# behind an extension header or fragments is forwarded and the victim host adopts it.
+topology:
+  nodes:
+    attacker:
+      kind: linux
+      image: ptjanus6-lab:latest
+      binds: [ "../../:/opt/ptjanus6", "./:/opt/lab" ]
+      exec:
+        - sysctl -qw net.ipv6.conf.all.accept_ra=0
+        - ip link set eth1 up
+    guard:
+      kind: linux
+      image: ptjanus6-lab:latest
+      binds: [ "./:/opt/lab" ]
+      exec:
+        - sysctl -qw net.ipv6.conf.all.accept_ra=0
+        - sysctl -qw net.ipv6.conf.all.forwarding=0
+        - ip link set eth1 up
+        - ip link set eth2 up
+    victim:
+      kind: linux
+      image: ptjanus6-lab:latest
+      binds: [ "./:/opt/lab" ]
+      exec:
+        - sysctl -qw net.ipv6.conf.all.forwarding=0
+        - sysctl -qw net.ipv6.conf.eth1.accept_ra=2
+        - sysctl -qw net.ipv6.conf.eth1.autoconf=1
+        - sysctl -qw net.ipv6.conf.eth1.accept_ra_defrtr=1
+        - ip link set eth1 up
+  links:
+    - endpoints: [ "attacker:eth1", "guard:eth1" ]
+    - endpoints: [ "guard:eth2", "victim:eth1" ]
