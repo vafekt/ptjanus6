@@ -1,0 +1,49 @@
+# ptjanus6 stateless-filter-bypass lab. A router enforcing a STATELESS L4 ACL (ip6tables,
+# no connection tracking / no reassembly on the forward path) is the "device" that gives the
+# tiny-first-fragment attack a real consequence:
+#
+#   attacker ─(router: DROP tcp dport 80 to server)─ server(:80)
+#
+#   * Positive control: an ordinary (unfragmented) TCP SYN to :80 is DROPPED by the ACL.
+#   * frag-tiny: the first fragment carries only a Destination-Options header, so the ACL's
+#     "tcp dport 80" never matches it; the fragments are forwarded and the SERVER reassembles
+#     them -> the SYN reaches :80 despite the ACL -> FILTER BYPASS (RFC 7112 violation).
+#
+#   attacker 2001:db8:f::66   router f::1 / e::1   server 2001:db8:e::2
+#
+# Deploy:  sudo clab deploy  -t filterbypass.clab.yml
+# Destroy: sudo clab destroy -t filterbypass.clab.yml --cleanup
+name: ptjanus6-fb
+
+topology:
+  defaults:
+    kind: linux
+  kinds:
+    linux:
+      image: ptjanus6-lab:latest
+  nodes:
+    attacker:
+      binds:
+        - ../..:/opt/ptjanus6:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:f::66/64 dev eth1
+        - ip -6 route replace default via 2001:db8:f::1
+
+    router:
+      exec:
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip -6 addr add 2001:db8:f::1/64 dev eth1
+        - ip -6 addr add 2001:db8:e::1/64 dev eth2
+
+    server:
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:e::2/64 dev eth1
+        - ip -6 route replace default via 2001:db8:e::1
+
+  links:
+    - endpoints: ["router:eth1", "attacker:eth1"]
+    - endpoints: ["router:eth2", "server:eth1"]

@@ -313,8 +313,8 @@
         "IPv6ExtHdrFragment"
       ],
       "consequence": "header-in-second-fragment filter/RA-Guard evasion",
-      "evidence_ceiling": "not-provable-here",
-      "caveat": "needs RA-Guard/stateless ACL to evade (differential)"
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "Stateless L4 ACL modelled in labs/filterbypass (statelessfw.py, no reassembly - the deployment RFC 7112 warns about). The ACL drops a plain TCP/80 SYN but the tiny-first-fragment attack's later (TCP-bearing) fragment crosses it -> filter bypass, read on the far side. A modern Linux end host adds RFC 7112 reassembly hardening as defence-in-depth."
     },
     "icmpv6-echo-flood": {
       "mechanism": "icmpv6",
