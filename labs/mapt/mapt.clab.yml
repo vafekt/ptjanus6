@@ -1,0 +1,48 @@
+name: ptjanus6-mapt
+# MAP-T testbed: two CEs (attacker, victim) share one IPv4 after the BR translates them.
+# The BR (maptbr.py) does stateless IPv6-MAP -> IPv4 translation PRESERVING the fragment id
+# (the RFC 7599 Sec 10.3 non-conformance). The destination reassembles IPv4 on (src,id) and
+# runs a UDP receiver, so a cross-CE id collision that breaks reassembly is observable as the
+# victim's datagram failing to arrive.
+topology:
+  nodes:
+    ce-switch:
+      kind: linux
+      image: ptjanus6-lab:latest
+      exec:
+        - ip link add br0 type bridge
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+    attacker:
+      kind: linux
+      image: ptjanus6-lab:latest
+      binds: [ "../../:/opt/ptjanus6", "./:/opt/lab" ]
+      exec: [ "ip -6 addr add 2001:db8:ce00::66/64 dev eth1", "ip link set eth1 up" ]
+    victim:
+      kind: linux
+      image: ptjanus6-lab:latest
+      binds: [ "../../:/opt/ptjanus6", "./:/opt/lab" ]
+      exec: [ "ip -6 addr add 2001:db8:ce00::20/64 dev eth1", "ip link set eth1 up" ]
+    br:
+      kind: linux
+      image: ptjanus6-lab:latest
+      binds: [ "./:/opt/lab" ]
+      exec:
+        - ip -6 addr add 2001:db8:ce00::1/64 dev eth1
+        - ip link set eth1 up
+        - ip addr add 203.0.113.1/24 dev eth2
+        - ip link set eth2 up
+    dest:
+      kind: linux
+      image: ptjanus6-lab:latest
+      binds: [ "./:/opt/lab" ]
+      exec:
+        - ip addr add 203.0.113.9/24 dev eth1
+        - ip link set eth1 up
+  links:
+    - endpoints: [ "ce-switch:eth1", "attacker:eth1" ]
+    - endpoints: [ "ce-switch:eth2", "victim:eth1" ]
+    - endpoints: [ "ce-switch:eth3", "br:eth1" ]
+    - endpoints: [ "br:eth2", "dest:eth1" ]

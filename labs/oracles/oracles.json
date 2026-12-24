@@ -915,8 +915,8 @@
         "UDP"
       ],
       "consequence": "cross-subscriber fragment reassembly corruption / DoS for a CE sharing the IPv4 (RFC 7599 Sec 10.3)",
-      "evidence_ceiling": "not-provable-here",
-      "caveat": "needs two CEs sharing one IPv4 behind a real MAP-T BR + a destination that reassembles on (IPv4 src, id); consequence is live-only",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "MAP-T BR modelled in userspace (labs/mapt/maptbr.py): stateless IPv6-MAP->IPv4 translation that preserves the fragment id (RFC 7599 Sec 10.3 non-conformance). A forged first-fragment whose id is in the victim CE's port-set range collides with the victim's fragments on the shared IPv4; the destination's reassembly breaks and the victim's datagram is denied (cross-subscriber DoS), measured at the destination's UDP receiver. A BR that rewrites/randomises the id per CE, or a destination reassembling on the full 5-tuple, is unaffected.",
       "structural_conformance": "verified-offline: source decodes to attacker PSID (RFC 7597 Sec 5.2) while fragment-id encodes the victim PSID range (RFC 7599 Sec 10.3) - tests/test_mapt_fragid_collision.py",
       "status": "stimulus-conformant-efficacy-unverified"
     },
