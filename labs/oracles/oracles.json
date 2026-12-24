@@ -439,8 +439,8 @@
         "ICMPv6MLDone"
       ],
       "consequence": "victim's multicast stream cut",
-      "evidence_ceiling": "not-provable-here",
-      "caveat": "needs MLD-snooping querier that acts on Done + a multicast source"
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "MLDv2-snooping bridge with fastleave built in labs/mld. A forged Done on the shared access segment prunes the victim's access port -> the co-located subscriber's membership is destroyed (DoS). Done is on the wire; consequence read from the switch MDB."
     },
     "mld-query-rogue": {
       "mechanism": "mld",
@@ -456,8 +456,8 @@
         "ICMPv6MLQuery"
       ],
       "consequence": "forged querier manipulates group membership",
-      "evidence_ceiling": "not-provable-here",
-      "caveat": "needs an MLD-snooping switch"
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "MLDv2-snooping bridge built in labs/mld. A rogue General Query on the shared access segment elicits other hosts' MLD Reports (type 143) that the attacker observes -> group-membership disclosure."
     },
     "mld-report-inject": {
       "mechanism": "mld",
@@ -473,8 +473,8 @@
         "ICMPv6MLReport2"
       ],
       "consequence": "unauthorized group join/forwarding",
-      "evidence_ceiling": "not-provable-here",
-      "caveat": "needs MLD-snooping infrastructure"
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "MLDv2-snooping bridge built in labs/mld (per-port mcast_flood off). A forged Report on the attacker's own switch port makes the bridge forward the group to it -> eavesdrop on a group never joined (attacker's pcap receives the source's multicast)."
     },
     "nat64-dns64-dnssec": {
       "mechanism": "nat64",
@@ -619,7 +619,7 @@
       ],
       "consequence": "victim CPU/address-table pressure from many RAs",
       "evidence_ceiling": "lab-instrumented",
-      "caveat": "autoconf addresses accumulate across trials (long lifetimes) → bias; needs hard reset"
+      "caveat": "autoconf addresses accumulate across trials (long lifetimes) \u2192 bias; needs hard reset"
     },
     "nd-ra-rogue": {
       "mechanism": "nd",

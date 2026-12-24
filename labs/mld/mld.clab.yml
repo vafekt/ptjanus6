@@ -1,0 +1,90 @@
+# ptjanus6 MLD-snooping lab. A Linux bridge doing MLDv2 snooping is the "absent device"
+# that gives the MLD attacks a real, measurable consequence. Two attacker vantages model the
+# two real threat models for L2 multicast attacks:
+#
+#   source ──(switch:eth1)                     switch = br0: MLDv2 snooping ON, per-port
+#   attacker.eth1 ──(switch:eth3)  [own port]           mcast_flood OFF (so snooping actually
+#                                                        restricts delivery), fastleave ON on
+#   victim ───────┐                                     the subscriber access port (eth2).
+#   attacker.eth2 ┼─(hub)─(switch:eth2) [shared access] hub = brh: snooping OFF (a dumb hub):
+#                 └                                      victim + attacker.eth2 share one
+#                                                        L2 access segment behind switch:eth2.
+#
+#   * mld-report-inject (via attacker.eth1 on its OWN port eth3): a forged Report adds eth3 to
+#     the group; the source's multicast is then forwarded to the attacker -> EAVESDROP on a
+#     group it never joined.                                   [attacker-observable]
+#   * mld-done-leave (via attacker.eth2 on the SHARED access port, fastleave): a forged Done
+#     prunes switch:eth2 -> the co-located victim loses the group -> DoS. [lab-instrumented]
+#   * mld-query-rogue (via attacker.eth2 on the SHARED access port): a rogue General Query
+#     makes the victim emit an MLD Report on the shared segment, disclosing its group
+#     memberships straight to the attacker -> RECON.           [attacker-observable]
+#
+#   Segment 2001:db8:5::/64  source=::10  victim=::20  attacker=::66(eth1)/::67(eth2)  grp=ff38::1234
+#
+# Deploy:  sudo clab deploy  -t mld.clab.yml
+# Destroy: sudo clab destroy -t mld.clab.yml --cleanup
+name: ptjanus6-mld
+
+topology:
+  defaults:
+    kind: linux
+  kinds:
+    linux:
+      image: ptjanus6-lab:latest
+  nodes:
+    switch:
+      exec:
+        - ip link add br0 type bridge mcast_snooping 1 mcast_querier 1 mcast_mld_version 2
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+        - bridge link set dev eth1 mcast_flood off
+        - bridge link set dev eth2 mcast_flood off
+        - bridge link set dev eth3 mcast_flood off
+        - bridge link set dev eth2 fastleave on
+
+    hub:
+      exec:
+        - ip link add brh type bridge mcast_snooping 0
+        - ip link set brh up
+        - ip link set eth1 master brh
+        - ip link set eth2 master brh
+        - ip link set eth3 master brh
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+
+    source:
+      binds:
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:5::10/64 dev eth1
+
+    victim:
+      binds:
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:5::20/64 dev eth1
+
+    attacker:
+      binds:
+        - ../..:/opt/ptjanus6:ro
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:5::66/64 dev eth1
+        - ip link set eth2 up
+        - ip -6 addr add 2001:db8:5::67/64 dev eth2
+
+  links:
+    - endpoints: ["switch:eth1", "source:eth1"]
+    - endpoints: ["switch:eth2", "hub:eth1"]
+    - endpoints: ["switch:eth3", "attacker:eth1"]
+    - endpoints: ["hub:eth2", "victim:eth1"]
+    - endpoints: ["hub:eth3", "attacker:eth2"]
