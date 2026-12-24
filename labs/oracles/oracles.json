@@ -535,8 +535,8 @@
         "ICMPv6NDOptSrcLLAddr"
       ],
       "consequence": "client synthesizes to attacker NAT64 prefix; v4 traffic hijacked/broken",
-      "evidence_ceiling": "reaction-only",
-      "caveat": "a plain Linux host does not consume PREF64; needs CLAT + DNS64 + IPv4-only client"
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "RFC 8781 PREF64-learning CLAT modelled in labs/pref64 (clatsim.py, Android/clatd behaviour). A rogue RA PREF64 is adopted by the client, which then routes its synthesised IPv4-destined traffic to the attacker (observed on the attacker) -> redirection/eavesdropping. Plain hosts that ignore RA PREF64, or where RA-Guard is present, are unaffected."
     },
     "nd-cache-exhaust": {
       "mechanism": "nd",

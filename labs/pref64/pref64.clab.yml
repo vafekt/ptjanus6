@@ -1,0 +1,65 @@
+# ptjanus6 PREF64 / 464XLAT lab. An RFC 8781 PREF64-learning CLAT (clatsim.py, modelling
+# Android/clatd) is the client component whose absence made nat64-pref64-rogue not-provable.
+#
+#   legit-router ─┐                 legit RA: PREF64 = 64:ff9b::/96 (the well-known NAT64 prefix)
+#   client(CLAT) ─┼─ switch         client learns it and routes synthesised IPv4-as-IPv6 via it
+#   attacker ─────┘                 rogue RA: PREF64 = 2001:db8:66::/96 (attacker-owned)
+#
+#   * Baseline: client's CLAT prefix = 64:ff9b::/96; a connection to an IPv4 host synthesises
+#     64:ff9b::<v4> and is routed to the legit router.
+#   * nat64-pref64-rogue: attacker advertises PREF64 = 2001:db8:66::/96; the client adopts it
+#     and now synthesises 2001:db8:66::<v4>, routing its IPv4-destined traffic to the ATTACKER
+#     -> redirection / eavesdropping (RFC 8781 trusts an unauthenticated RA).
+#
+#   Segment 2001:db8:70::/64  legit-router=::1  client=::20  attacker=::66
+#
+# Deploy:  sudo clab deploy  -t pref64.clab.yml
+# Destroy: sudo clab destroy -t pref64.clab.yml --cleanup
+name: ptjanus6-pref64
+
+topology:
+  defaults:
+    kind: linux
+  kinds:
+    linux:
+      image: ptjanus6-lab:latest
+  nodes:
+    switch:
+      exec:
+        - ip link add br0 type bridge
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+
+    legit-router:
+      binds:
+        - ../..:/opt/ptjanus6:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:70::1/64 dev eth1
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+
+    client:
+      binds:
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:70::20/64 dev eth1
+
+    attacker:
+      binds:
+        - ../..:/opt/ptjanus6:ro
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:70::66/64 dev eth1
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+
+  links:
+    - endpoints: ["switch:eth1", "legit-router:eth1"]
+    - endpoints: ["switch:eth2", "client:eth1"]
+    - endpoints: ["switch:eth3", "attacker:eth1"]
