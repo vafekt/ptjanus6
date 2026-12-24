@@ -1,0 +1,95 @@
+# ptjanus6 lw4o6 lab (RFC 7596 Lightweight 4-over-6) - the A+P CONTROL for DS-Lite.
+#
+# Unlike DS-Lite (AFTR identifies the subscriber ONLY by the outer IPv6 source -> b4-spoof
+# succeeds), the lwAFTR is stateless and validates every decapsulated packet against the
+# per-subscriber BINDING (RFC 7596 Sec 6.2): {outer IPv6 source, shared IPv4, source port in
+# the subscriber's single PSID port-set}. A flow outside that binding is DROPPED. So the same
+# forged-source exhaustion that lands on DS-Lite is contained here: a subscriber can only use
+# its own PSID ports, and cannot deny service to a different subscriber (different PSID).
+#
+#   lwb4 (PSID 5 subscriber) ─┐
+#   attacker (ptjanus6) ──────┼─ switch(br0) ── lwaftr:eth1   lwaftr:eth2 ── server (IPv4)
+#   lwaftr:eth1 ──────────────┘   (stateless A+P validator + CGN NAT44)
+#
+#   Access (IPv6)        : 2001:db8:a::/64     lwaftr=::1
+#   Subscriber bindings  : lwb4=2001:db8:b4::2 (PSID 5)   victim=2001:db8:b4::3 (PSID 6)
+#                          both share inner IPv4 198.51.100.5 (A+P: differ only by port-set)
+#   Softwire (4in6/ipip6): per-subscriber p2p tunnel keyed on the outer IPv6 source
+#   v4 uplink            : 203.0.113.0/24     lwaftr=.254 (MASQUERADE)  server=.1
+#
+# The A+P iptables validator (per-PSID multiport allow + default drop on each tunnel) is
+# installed at deploy time by the driver (work/campaign/lw4o6.sh), which computes the exact
+# PSID port set from ptjanus6's own RFC 7597 App. B helper.
+#
+# Deploy:  sudo clab deploy  -t lw4o6.clab.yml
+# Destroy: sudo clab destroy -t lw4o6.clab.yml --cleanup
+name: ptjanus6-lw4o6
+
+topology:
+  defaults:
+    kind: linux
+  kinds:
+    linux:
+      image: ptjanus6-lab:latest
+  nodes:
+    switch:
+      exec:
+        - ip link add br0 type bridge
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+
+    # ---- lwAFTR: stateless A+P validator + CGN NAT44 ----------------------------------
+    lwaftr:
+      binds:
+        - ./:/opt/lab:ro
+      exec:
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip -6 addr add 2001:db8:a::1/64 dev eth1
+        - ip addr add 203.0.113.254/24 dev eth2
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+        - sysctl -w net.ipv4.ip_forward=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - sysctl -w net.ipv4.conf.default.rp_filter=0
+        # Per-subscriber softwires, each keyed on that subscriber's outer IPv6 (RFC 7596):
+        - ip -6 tunnel add lwaftr0 mode ipip6 remote 2001:db8:b4::2 local 2001:db8:a::1 dev eth1 encaplimit none
+        - ip -6 tunnel add lwaftr1 mode ipip6 remote 2001:db8:b4::3 local 2001:db8:a::1 dev eth1 encaplimit none
+        - ip addr add 192.0.0.1/29 dev lwaftr0
+        - ip link set lwaftr0 up
+        - ip link set lwaftr1 up
+        - sysctl -w net.ipv4.conf.lwaftr0.rp_filter=0
+        - sysctl -w net.ipv4.conf.lwaftr1.rp_filter=0
+        - ip route add 198.51.100.0/24 dev lwaftr0
+        - iptables -t nat -A POSTROUTING -o eth2 -j MASQUERADE
+
+    # ---- lwb4: legit PSID-5 subscriber (the binding the attacker forges) --------------
+    lwb4:
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:b4::2/64 dev eth1
+
+    # ---- attacker: ptjanus6 on the IPv6 access segment --------------------------------
+    attacker:
+      binds:
+        - ../..:/opt/ptjanus6:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:a::666/64 dev eth1
+        - ip -6 addr add 2001:db8:b4::9/64 dev eth1
+
+    # ---- server: plain IPv4-only host on the lwAFTR v4 uplink --------------------------
+    server:
+      exec:
+        - ip link set eth1 up
+        - ip addr add 203.0.113.1/24 dev eth1
+
+  links:
+    - endpoints: ["switch:eth1", "lwaftr:eth1"]
+    - endpoints: ["switch:eth2", "lwb4:eth1"]
+    - endpoints: ["switch:eth3", "attacker:eth1"]
+    - endpoints: ["lwaftr:eth2", "server:eth1"]

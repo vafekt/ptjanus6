@@ -1,0 +1,97 @@
+# ptjanus6 NAT64 + DNS64 lab: the nat64 datapath (tayga SIIT + CGN NAT44) PLUS a real
+# recursive DNS64 resolver (BIND9, RFC 6147) and an IPv4-only web origin reached BY NAME.
+# This closes the #1 reference-testbed gap: an IPv6-only client now reaches an IPv4-only
+# service through DNS64 synthesis, so dns64/pref64 attacks can be measured as a real
+# application-level consequence (not just reaction-only).
+#
+#   client6 (IPv6-only) ─┐
+#   resolver (BIND DNS64)┤
+#   attacker (ptjanus6) ─┼─ switch(br0) ── nat64:eth1   nat64:eth2 ── server4 (IPv4-only www)
+#   nat64:eth1 ──────────┘   (tayga SIIT + CGN NAT44 / MASQUERADE)
+#
+#   Access (IPv6): 2001:db8:64::/64   nat64=::1  client6=::2  resolver=::53  attacker=::666
+#   Pref64       : 64:ff9b::/96        (Well-Known Prefix; DNS64 synthesizes AAAA here)
+#   v4 uplink    : 100.64.0.0/24       nat64=.254 (MASQUERADE)  server4=.1 (www.v4only.lab)
+#
+# Deploy:  sudo clab deploy  -t nat64dns.clab.yml
+# Destroy: sudo clab destroy -t nat64dns.clab.yml --cleanup
+name: ptjanus6-nat64dns
+
+topology:
+  defaults:
+    kind: linux
+  kinds:
+    linux:
+      image: ptjanus6-lab:latest
+  nodes:
+    switch:
+      exec:
+        - ip link add br0 type bridge
+        - ip link set br0 up
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set eth4 master br0
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip link set eth3 up
+        - ip link set eth4 up
+
+    nat64:
+      binds:
+        - ../nat64/tayga.conf:/etc/tayga.conf:ro
+      exec:
+        - ip link set eth1 up
+        - ip link set eth2 up
+        - ip -6 addr add 2001:db8:64::1/64 dev eth1
+        - ip addr add 100.64.0.254/24 dev eth2
+        - sysctl -w net.ipv6.conf.all.forwarding=1
+        - sysctl -w net.ipv4.ip_forward=1
+        - sysctl -w net.ipv4.conf.all.rp_filter=0
+        - sysctl -w net.ipv4.conf.default.rp_filter=0
+        - mkdir -p /var/spool/tayga
+        - tayga --mktun -c /etc/tayga.conf
+        - ip link set nat64 up
+        - ip addr add 192.168.255.1 dev nat64
+        - ip route add 192.168.0.0/16 dev nat64
+        - ip -6 route add 64:ff9b::/96 dev nat64
+        - iptables -t nat -A POSTROUTING -o eth2 -j MASQUERADE
+
+    # ---- resolver: BIND9 recursive resolver with DNS64 (named started by the driver) ----
+    resolver:
+      image: ptjanus6-resolver:latest
+      binds:
+        - named.conf:/etc/bind/named.conf:ro
+        - v4only.lab.zone:/etc/bind/v4only.lab.zone:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:64::53/64 dev eth1
+
+    # ---- client6: IPv6-only victim; resolves via the DNS64 resolver, reaches v4 via NAT64 -
+    client6:
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:64::2/64 dev eth1
+        - ip -6 route add 64:ff9b::/96 via 2001:db8:64::1 dev eth1
+        - sh -c 'echo "nameserver 2001:db8:64::53" > /etc/resolv.conf'
+
+    # ---- server4: IPv4-only web origin (name www.v4only.lab); http.server started by driver
+    server4:
+      exec:
+        - ip link set eth1 up
+        - ip addr add 100.64.0.1/24 dev eth1
+
+    # ---- attacker: ptjanus6 on the IPv6 access segment --------------------------------
+    attacker:
+      binds:
+        - ../..:/opt/ptjanus6:ro
+      exec:
+        - ip link set eth1 up
+        - ip -6 addr add 2001:db8:64::666/64 dev eth1
+
+  links:
+    - endpoints: ["switch:eth1", "nat64:eth1"]
+    - endpoints: ["switch:eth2", "client6:eth1"]
+    - endpoints: ["switch:eth3", "attacker:eth1"]
+    - endpoints: ["switch:eth4", "resolver:eth1"]
+    - endpoints: ["nat64:eth2", "server4:eth1"]

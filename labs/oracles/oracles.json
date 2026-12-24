@@ -489,8 +489,8 @@
         "DNS"
       ],
       "consequence": "DNSSEC downgrade / synthesized AAAA accepted",
-      "evidence_ceiling": "reaction-only",
-      "caveat": "needs a DNS64 resolver node + validating client"
+      "evidence_ceiling": "attacker-observable",
+      "caveat": "DNS64 resolver node built in labs/nat64dns; RFC7050 DO-bit probe observes synthesized AAAA w/o RRSIG (downgrade) from the attacker vantage"
     },
     "nat64-hairpin": {
       "mechanism": "nat64",
@@ -619,7 +619,7 @@
       ],
       "consequence": "victim CPU/address-table pressure from many RAs",
       "evidence_ceiling": "lab-instrumented",
-      "caveat": "autoconf addresses accumulate across trials (long lifetimes) \u2192 bias; needs hard reset"
+      "caveat": "autoconf addresses accumulate across trials (long lifetimes) → bias; needs hard reset"
     },
     "nd-ra-rogue": {
       "mechanism": "nd",
@@ -935,8 +935,8 @@
         "TCP"
       ],
       "consequence": "subscriber source-port exhaustion: no free port for a new connection (RFC 7596 Sec 5.1/9)",
-      "evidence_ceiling": "not-provable-here",
-      "caveat": "needs a real lwAFTR + binding table with a genuinely small port set; exhaustion onset/denial is live-only (the Al-Azzawi & Lencse COMPJ-2025 Sec 6 benchmark)",
+      "evidence_ceiling": "lab-instrumented",
+      "caveat": "lwAFTR with A+P binding built in labs/lw4o6; in-PSID flood accepted but stateless lwAFTR has no exhaustible state and cross-subscriber (PSID) denial does not occur -> consequence honestly false; binding-violating flows dropped (enforcement log)",
       "structural_conformance": "verified-offline: 4in6 softwire to the lwAFTR with distinct inner source ports all confined to the subscriber's single PSID set (RFC 7596 Sec 5.1, RFC 7597 App. B) - tests/test_lw4o6_port_exhaust.py",
       "status": "stimulus-only-unverified"
     }

@@ -1,0 +1,9 @@
+# DNS64-capable resolver + IPv4-only app server, derived from the base lab image.
+# Adds BIND9 (named supports RFC 6147 DNS64) and dig/delv (DNSSEC-aware client),
+# plus a tiny static web server for the IPv4-only origin. Isolated tag so the base
+# ptjanus6-lab image used by the validated labs is untouched.
+FROM ptjanus6-lab:latest
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        bind9 bind9-utils bind9-dnsutils \
+    && rm -rf /var/lib/apt/lists/*
+CMD ["sleep", "infinity"]

@@ -1,0 +1,6 @@
+$TTL 300
+@   IN  SOA ns.v4only.lab. admin.v4only.lab. ( 1 3600 600 86400 300 )
+@   IN  NS  ns.v4only.lab.
+ns  IN  A   100.64.0.1
+@   IN  A   100.64.0.1
+www IN  A   100.64.0.1

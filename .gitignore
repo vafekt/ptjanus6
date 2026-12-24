@@ -31,3 +31,5 @@ htmlcov/
 .idea/
 *.swp
 .DS_Store
+work/
+labs/results/
