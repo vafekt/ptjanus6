@@ -196,9 +196,7 @@
       ],
       "consequence": "rogue RA slips past a stateless RA-Guard (one of RFC 7113's technique families)",
       "evidence_ceiling": "lab-instrumented",
-      "caveat": "Naive stateless RA-Guard (RFC 6105) modelled in labs/raguard/raguard.py: drops a frame only when IPv6 base Next-Header=58 and ICMPv6 type=134 (fixed-offset, no header-chain walk). A plain rogue RA is dropped; an RA hidden behind a Destination Options header (base NH=60) is NOT dropped (reaction) and crosses to the protected segment (consequence, seen on the victim link) -> the guard is defeated. Host adoption is then OS-dependent: a modern Linux host independently rejects extension-header ND (RFC 6980), so no route hijack occurs on this victim; a host that accepts it would be hijacked. A chain-walking / fail-closed guard (RFC 7113) blocks it.",
-      "structural_conformance": "verified-offline: RFC 7113 Sec 2 evasion shape (base Next-Header is an EH, or RA absent from first fragment) - tests/test_raguard_evasion_matrix.py",
-      "status": "stimulus-conformant-efficacy-unverified"
+      "caveat": "Naive stateless RA-Guard (RFC 6105) modelled in labs/raguard/raguard.py: drops a frame only when IPv6 base Next-Header=58 and ICMPv6 type=134 (fixed-offset, no header-chain walk). A plain rogue RA is dropped; an RA hidden behind a Destination Options header (base NH=60) is NOT dropped (reaction) and crosses to the protected segment (consequence, seen on the victim link) -> the guard is defeated. Host adoption is then OS-dependent: a modern Linux host independently rejects extension-header ND (RFC 6980), so no route hijack occurs on this victim; a host that accepts it would be hijacked. A chain-walking / fail-closed guard (RFC 7113) blocks it."
     },
     "exthdr-rh0": {
       "mechanism": "exthdr",
@@ -916,9 +914,7 @@
       ],
       "consequence": "cross-subscriber fragment reassembly corruption / DoS for a CE sharing the IPv4 (RFC 7599 Sec 10.3)",
       "evidence_ceiling": "lab-instrumented",
-      "caveat": "MAP-T BR modelled in userspace (labs/mapt/maptbr.py): stateless IPv6-MAP->IPv4 translation that preserves the fragment id (RFC 7599 Sec 10.3 non-conformance). A forged first-fragment whose id is in the victim CE's port-set range collides with the victim's fragments on the shared IPv4; the destination's reassembly breaks and the victim's datagram is denied (cross-subscriber DoS), measured at the destination's UDP receiver. A BR that rewrites/randomises the id per CE, or a destination reassembling on the full 5-tuple, is unaffected.",
-      "structural_conformance": "verified-offline: source decodes to attacker PSID (RFC 7597 Sec 5.2) while fragment-id encodes the victim PSID range (RFC 7599 Sec 10.3) - tests/test_mapt_fragid_collision.py",
-      "status": "stimulus-conformant-efficacy-unverified"
+      "caveat": "MAP-T BR modelled in userspace (labs/mapt/maptbr.py): stateless IPv6-MAP->IPv4 translation that preserves the fragment id (RFC 7599 Sec 10.3 non-conformance). A forged first-fragment whose id is in the victim CE's port-set range collides with the victim's fragments on the shared IPv4; the destination's reassembly breaks and the victim's datagram is denied (cross-subscriber DoS), measured at the destination's UDP receiver. A BR that rewrites/randomises the id per CE, or a destination reassembling on the full 5-tuple, is unaffected."
     },
     "lw4o6-port-exhaust": {
       "mechanism": "lw4o6",
@@ -936,45 +932,7 @@
       ],
       "consequence": "subscriber source-port exhaustion: no free port for a new connection (RFC 7596 Sec 5.1/9)",
       "evidence_ceiling": "lab-instrumented",
-      "caveat": "lwAFTR with A+P binding built in labs/lw4o6; in-PSID flood accepted but stateless lwAFTR has no exhaustible state and cross-subscriber (PSID) denial does not occur -> consequence honestly false; binding-violating flows dropped (enforcement log)",
-      "structural_conformance": "verified-offline: 4in6 softwire to the lwAFTR with distinct inner source ports all confined to the subscriber's single PSID set (RFC 7596 Sec 5.1, RFC 7597 App. B) - tests/test_lw4o6_port_exhaust.py",
-      "status": "stimulus-only-unverified"
-    },
-    "lw4o6-source-spoof": {
-      "mechanism": "lw4o6",
-      "vantage": "lwb4",
-      "shape": {
-        "reactive": false,
-        "active": false,
-        "undoable": true
-      },
-      "expected_reaction": "the forged 4in6 frame (bound shared IPv4, TCP source port OUTSIDE the subscriber's PSID allocation) is decapsulated by the lwAFTR and presented to the A+P validator",
-      "required_layers": [
-        "IPv6",
-        "IP",
-        "TCP"
-      ],
-      "consequence": "the binding-violating inner flow bypasses the A+P validator and egresses the CGN to the server (the DS-Lite b4-spoof outcome, here contained)",
-      "evidence_ceiling": "lab-instrumented",
-      "caveat": "A+P CONTROL for dslite-b4-spoof: on the stateless lwAFTR (RFC 7596 Sec 6.2) a source port outside the subscriber PSID is DROPPED on FORWARD, so the consequence is honestly false (k=0/N) while the forged stimulus is observed arriving (reaction); contrast dslite-b4-spoof, which has no per-subscriber binding to check.",
-      "structural_conformance": "verified-offline: the out-of-PSID source port is provably outside the subscriber's RFC 7597 App. B PSID set (apcheck.py / ptjanus6.core.wire)",
-      "status": "measured"
-    },
-    "lw4o6-s46-rehome": {
-      "mechanism": "lw4o6",
-      "vantage": "link-local-dhcp",
-      "shape": {
-        "reactive": true,
-        "active": false,
-        "undoable": true
-      },
-      "expected_reaction": "a Preference-255 rogue DHCPv6 Advertise carrying a forged RFC 7598 OPTION_S46_CONT_LW (rogue OPTION_S46_BR) wins CE server selection",
-      "required_layers": [],
-      "consequence": "the CE rebuilds its lw4o6 (4in6) softwire with remote = the attacker, so its encapsulated IPv4 egresses to the attacker (IPv4-as-a-service MITM)",
-      "evidence_ceiling": "attacker-observable",
-      "caveat": "lw4o6 analogue of dslite-aftr-name-spoof / mape-s46-spoof; reactive provisioning race (single-shot), measured end-to-end: CE tunnel remote flips to the attacker + encapsulated proto-4 captured at the attacker. Defence: RFC 7610 DHCPv6-Shield + RFC 7513 SAVI-DHCP.",
-      "structural_conformance": "verified-offline: OPTION_S46_CONT_LW / OPTION_S46_BR / OPTION_S46_V4V6BIND wire format per RFC 7598 Sec 4.2/4.4/5.3 (ptjanus6.core.wire)",
-      "status": "measured"
+      "caveat": "lwAFTR with A+P binding built in labs/lw4o6; in-PSID flood accepted but stateless lwAFTR has no exhaustible state and cross-subscriber (PSID) denial does not occur -> consequence honestly false; binding-violating flows dropped (enforcement log)"
     }
   },
   "conformance_values": [
