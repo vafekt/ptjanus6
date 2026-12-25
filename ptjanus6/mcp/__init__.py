@@ -1,7 +1,7 @@
 """ptjanus6 as callable tools, for machine-driven callers.
 
 :mod:`ptjanus6.mcp.service` is the transport-agnostic surface - plain functions that
-return JSON-able data - shared by the MCP server and the autonomous agent. The server
+return JSON-able data - shared by the MCP server and other machine-driven callers. The server
 (:mod:`ptjanus6.mcp.server`) is NOT imported here on purpose: it needs the optional
 ``mcp`` SDK, and this package must import cleanly without it.
 """

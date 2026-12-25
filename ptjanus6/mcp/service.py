@@ -1,9 +1,8 @@
 """Transport-agnostic ptjanus6 service: plain functions returning JSON-able data.
 
 This layer is the single source of truth behind every machine-driven caller - the MCP
-server (:mod:`ptjanus6.mcp.server`) and the autonomous LLM agent
-(:mod:`ptjanus6.agent`) both call these functions and never reach into the engine
-directly. Keeping it transport-agnostic means a function returns ordinary dicts/lists,
+server (:mod:`ptjanus6.mcp.server`) calls these functions and never reaches into the
+engine directly. Keeping it transport-agnostic means a function returns ordinary dicts/lists,
 raises nothing a caller must handle, and performs no I/O beyond what a module's own
 ``run`` does.
 

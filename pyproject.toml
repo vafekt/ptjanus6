@@ -44,10 +44,6 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pytest-cov", "ruff", "mypy"]
 mcp = ["mcp>=1.2.0"]
-anthropic = ["anthropic>=0.40"]
-gemini = ["google-genai>=0.3.0"]
-openai = ["openai>=1.40"]
-agent = ["ptjanus6[mcp,anthropic,gemini,openai]"]
 
 [project.urls]
 Homepage = "https://www.penterep.com"
@@ -57,7 +53,6 @@ Source = "https://github.com/Penterep/ptjanus6"
 [project.scripts]
 ptjanus6 = "ptjanus6.main:main"
 ptjanus6-mcp = "ptjanus6.mcp.server:main"
-ptjanus6-agent = "ptjanus6.agent.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["ptjanus6*"]
